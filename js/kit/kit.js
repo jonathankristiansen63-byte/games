@@ -518,6 +518,10 @@ window.KIT = (function () {
   K.r3 = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
   K.rq = (q) => [Math.round(q.x * 1000) / 1000, Math.round(q.y * 1000) / 1000, Math.round(q.z * 1000) / 1000, Math.round(q.w * 1000) / 1000];
 
+  // ---------- XP + coins for a finished game (player.js) ----------
+  // about 1 XP a second of play, a bonus for a new best and for playing with others
+  K.reward = (el, game, secs, newBest, party) => (window.Player ? Player.reward(el, game, secs, newBest, party) : (el && (el.innerHTML = ''), null));
+
   // ---------- app shell: menu, pause, controls, results, HUD, fixed-step loop, input ----------
   const ICON_BACK = '<svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>';
   const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
@@ -552,7 +556,7 @@ window.KIT = (function () {
           ${optHTML}
           <div class="k-modes" id="kModes"></div>
           <div class="k-party" id="kParty"></div>
-          <div class="k-menu-foot">${window.Net ? '<button class="ghost-btn k-friends" data-k="party">PLAY WITH FRIENDS</button>' : ''}<button class="ghost-btn" data-k="controls">CONTROLS</button>${window.Scores && Scores.BOARDS[cfg.id] ? '<button class="ghost-btn" data-k="board">LEADERBOARD</button>' : ''}<span class="k-keys"><kbd>M</kbd> sound · <kbd>Å</kbd> panic</span></div>
+          <div class="k-menu-foot">${window.Net && cfg.online !== false ? '<button class="ghost-btn k-quick" data-k="quick"><i class="live-dot"></i>QUICK PLAY</button><button class="ghost-btn k-friends" data-k="party">PLAY WITH FRIENDS</button>' : ''}<button class="ghost-btn" data-k="controls">CONTROLS</button>${window.Scores && Scores.BOARDS[cfg.id] ? '<button class="ghost-btn" data-k="board">LEADERBOARD</button>' : ''}<span class="k-keys"><kbd>M</kbd> sound · <kbd>Å</kbd> panic</span></div>
         </div>
       </div>
       <div class="k-ov k-dim" id="kControls" hidden><div class="panel">
@@ -576,6 +580,7 @@ window.KIT = (function () {
         <div class="res-big" id="kResBig"></div>
         <div class="res-sub" id="kResSub"></div>
         <div class="k-res-extra" id="kResExtra"></div>
+        <div class="xp-gain" id="kResXP"></div>
         <div class="res-grid" id="kResGrid"></div>
         <div class="lb-wrap" id="kResParty"></div>
         <div class="lb-wrap" id="kResBoard"></div>
@@ -609,7 +614,7 @@ window.KIT = (function () {
         app.keys = {};
         game.start(app.mode, app.opts);
         app.show(null);
-        app.state = 'play';
+        app.state = 'play'; app.playT = 0;
         acc = 0; last = performance.now();
         K.Audio.resume();
       }, 40);
@@ -617,7 +622,7 @@ window.KIT = (function () {
     app.restart = () => {
       if (!app.mode) return;
       if (guest()) { Net.toast('<span>The host starts the next round.</span>'); return; }
-      if (inParty()) { app.startParty(app.mode); return; } app.show(null); $('kFeed').innerHTML = ''; app.keys = {}; game.start(app.mode, app.opts); app.state = 'play'; acc = 0; K.Audio.resume(); };
+      if (inParty()) { app.startParty(app.mode); return; } app.show(null); $('kFeed').innerHTML = ''; app.keys = {}; game.start(app.mode, app.opts); app.state = 'play'; app.playT = 0; acc = 0; K.Audio.resume(); };
     app.pause = () => { if (app.state !== 'play') return; app.state = 'paused'; app.keys = {}; K.Audio.pause(); app.show('pause'); if (game.paused) game.paused(true); };
     app.resume = () => { if (app.state !== 'paused') return; app.show(null); app.state = 'play'; app.keys = {}; last = performance.now(); acc = 0; K.Audio.resume(); if (game.paused) game.paused(false); };
     app.toMenu = () => {
@@ -639,6 +644,8 @@ window.KIT = (function () {
       const pb = K.pendingBoard; K.pendingBoard = null;
       partyResult(pb);
       if (pb && pb.game === cfg.id && window.Scores) Scores.post($('kResBoard'), pb.game, pb.mode, pb.value); else $('kResBoard').innerHTML = '';
+      K.reward($('kResXP'), cfg.id, app.playT || 0, !!r.newBest, inParty());
+      app.playT = 0;
       app.show('results');
     };
 
@@ -694,6 +701,8 @@ window.KIT = (function () {
       if (k === 'again') app.restart();
       if (k === 'board' && window.Scores) Scores.open(cfg.id);
       if (k === 'party' && window.Net) Net.openFriends(cfg.id);
+      if (k === 'quick' && window.Net) Net.quickPlay(cfg.id);
+      if (k === 'openParty' && window.Net) Net.hostOpen(!Net.openParty);
       if (k === 'profile' && window.Profile) Profile.ask();
     });
     const drawProfile = () => { const el = $('kProfile'); if (el && window.Profile) el.innerHTML = Profile.avatar() + '<span>' + Profile.esc(Profile.name || 'Your name') + '</span>'; };
@@ -764,7 +773,7 @@ window.KIT = (function () {
       last = t;
       if (docsUp() || document.hidden) return;
       if (app.state === 'play') {
-        acc += rdt * app.timeScale;
+        acc += rdt * app.timeScale; app.playT = (app.playT || 0) + rdt;
         let n = 0;
         while (acc >= DT && n < 12) { game.step(DT); acc -= DT; n++; if (app.state !== 'play') break; }
         if (n >= 12) acc = 0;
@@ -818,10 +827,11 @@ window.KIT = (function () {
       const el = $('kParty');
       const on = inParty();
       ovs.menu.classList.toggle('k-guest', guest());
-      if (!on) { el.innerHTML = ''; return; }
+      if (!on && !(Net.openParty && Net.party)) { el.innerHTML = ''; return; }
       const ps = Net.players(), host = ps.find((p) => p.host);
       el.innerHTML = `<div class="k-party-in"><div class="k-party-who">${ps.map((p) => `<span class="k-pp" title="${esc(p.name)}">${window.Profile ? Profile.avatar(p.name, 'sm') : ''}<b>${esc(p.name)}</b>${p.host ? '<i>★</i>' : ''}</span>`).join('')}</div>
-        <div class="k-party-msg">${guest() ? 'Waiting for <b>' + esc(host ? host.name : 'the host') + '</b> to pick a mode…' : 'You\'re the host. Pick a mode to start for everyone.'}</div></div>`;
+        <div class="k-party-msg">${guest() ? 'Waiting for <b>' + esc(host ? host.name : 'the host') + '</b> to pick a mode…' : 'You\'re the host. Pick a mode to start for everyone.'}</div>
+        ${!guest() ? `<button class="k-open${Net.openParty ? ' on' : ''}" data-k="openParty">${Net.openParty ? '<i class="live-dot"></i> OPEN: anyone can Quick Play in' : 'FRIENDS ONLY: click to let anyone join'}</button>` : ''}</div>`;
       $('kResults').classList.toggle('k-guest', guest());
     }
     let stT = 0, liveT = 0;
@@ -847,6 +857,7 @@ window.KIT = (function () {
     }
     if (window.Net) {
       Net.on('party', () => { drawParty(); if (!inParty()) app.peers.clear(); });
+      Net.on('online', () => { const q = ui.querySelector('.k-quick'); if (q) q.title = Net.onlineCount + ' online now'; });
       Net.on('start', (m) => {
         if (Net.isHost()) return;
         Object.assign(app.opts, shared(m.opts || {}));

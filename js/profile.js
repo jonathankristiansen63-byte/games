@@ -26,7 +26,14 @@
     },
     onChange(f) { listeners.push(f); },
     // a round letter avatar
-    avatar(n, cls) { n = n == null ? name : n; return `<span class="pf-av ${cls || ''}" style="background:${P.color(n)}">${esc(P.initial(n))}</span>`; },
+    // badge = avatar frame from the shop (player.js); your own avatar wears yours
+    avatar(n, cls, badge) {
+      const mine = n == null || (name && String(n).trim().toLowerCase() === name.toLowerCase());
+      n = n == null ? name : n;
+      if (badge == null && mine && window.Player) badge = Player.badge;
+      badge = String(badge || '').replace(/[^a-z0-9_-]/g, '');
+      return `<span class="pf-av ${cls || ''}${badge ? ' fr-' + badge : ''}" style="background:${P.color(n)}">${esc(P.initial(n))}</span>`;
+    },
 
     // the name dialog. force = can't be closed without a name
     ask() {

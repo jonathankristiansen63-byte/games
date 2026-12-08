@@ -1,9 +1,8 @@
 // Friminutt leaderboards. Every finished run is posted under the player's name (see profile.js).
 // Out of the box the boards live in this browser, so everyone who plays on the same computer competes.
-// To share boards between everyone on the internet, fill in ONLINE with a free Supabase project (README: "Online leaderboards").
+// When the Friminutt API is up (js/api.js, Redis behind it) every board is shared by everyone online.
 (function () {
   'use strict';
-  const ONLINE = { url: '', key: '' }; // e.g. { url: 'https://abcd.supabase.co', key: 'your anon public key' }
 
   const fmtN = (n) => Math.round(n).toLocaleString('en-US');
   const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
@@ -43,23 +42,13 @@
   }
   const localTop = (game, mode) => rank(board(game, mode), loadL()[game + '/' + mode] || []);
 
-  // ---------- online (Supabase REST, optional) ----------
-  const online = !!(ONLINE.url && ONLINE.key);
-  const hdr = () => ({ apikey: ONLINE.key, Authorization: 'Bearer ' + ONLINE.key, 'Content-Type': 'application/json' });
-  const timed = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
-  async function onlineAdd(game, mode, name, value) {
-    await timed(fetch(ONLINE.url + '/rest/v1/scores', { method: 'POST', headers: Object.assign(hdr(), { Prefer: 'return=minimal' }), body: JSON.stringify({ game, mode, name, value }) }), 6000);
-  }
-  async function onlineTop(game, mode) {
-    const b = board(game, mode);
-    const q = `select=name,value&game=eq.${encodeURIComponent(game)}&mode=eq.${encodeURIComponent(mode)}&order=value.${b.lower ? 'asc' : 'desc'}&limit=300`;
-    const r = await timed(fetch(ONLINE.url + '/rest/v1/scores?' + q, { headers: hdr() }), 6000);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return rank(b, await r.json());
-  }
+  // ---------- online (Friminutt API + Redis) ----------
+  const lvl = () => (window.Player ? Player.level : 0), badge = () => (window.Player ? Player.badge : '');
+  const fromApi = (r) => ({ list: r.list.map((x) => ({ name: x.name, value: x.value, lvl: x.lvl, badge: x.badge })), rank: r.rank, mine: r.mine, total: r.total, where: 'online' });
 
   const S = {
-    BOARDS, FMT, online, board,
+    BOARDS, FMT, board,
+    get online() { return !!(window.Api && Api.on); },
     has: (game, mode) => !!board(game, mode),
     // post a score; resolves to { list, rank } with this player's place (1 = top)
     async submit(game, mode, value) {
@@ -67,13 +56,17 @@
       if (!b || value == null || !isFinite(value)) return null;
       const name = me();
       localAdd(game, mode, name, value);
-      if (online) { try { await onlineAdd(game, mode, name, value); } catch (e) { /* offline: the local board still has it */ } }
-      return S.top(game, mode);
+      if (window.Api && (await Api.ready)) {
+        try { return fromApi(await Api.post('score?n=10', { game, mode, name, value, lower: !!b.lower, lvl: lvl(), badge: badge() })); } catch (e) { /* offline: the local board still has it */ }
+      }
+      return S.top(game, mode, true);
     },
-    async top(game, mode) {
-      let list = null, where = 'local';
-      if (online) { try { list = await onlineTop(game, mode); where = 'online'; } catch (e) { list = null; } }
-      if (!list) list = localTop(game, mode);
+    async top(game, mode, localOnly) {
+      const b = board(game, mode);
+      if (!localOnly && window.Api && (await Api.ready)) {
+        try { return fromApi(await Api.get('scores', { game, mode, lower: b.lower ? 1 : 0, name: me(), n: 10 })); } catch (e) { /* fall back */ }
+      }
+      const list = localTop(game, mode), where = 'local';
       const k = me().trim().toLowerCase(), i = list.findIndex((r) => r.name.trim().toLowerCase() === k);
       return { list, rank: i + 1, where };
     },
@@ -83,9 +76,9 @@
       const b = board(game, mode), f = FMT[b.fmt];
       if (!res || !res.list.length) return '<div class="lb-empty">No scores yet. Be the first!</div>';
       const k = me().trim().toLowerCase();
-      const row = (r, i) => `<div class="lb-row${r.name.trim().toLowerCase() === k ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm') : ''}<span class="lb-name">${esc(r.name)}</span><b>${f(r.value)}</b></div>`;
+      const row = (r, i) => `<div class="lb-row${r.name.trim().toLowerCase() === k ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge) : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b>${f(r.value)}</b></div>`;
       let h = res.list.slice(0, n || 10).map(row).join('');
-      if (res.rank > (n || 10)) h += '<div class="lb-gap">···</div>' + row(res.list[res.rank - 1], res.rank - 1);
+      if (res.rank > (n || 10)) { const mine = res.list[res.rank - 1] || res.mine; if (mine) h += '<div class="lb-gap">···</div>' + row(mine, res.rank - 1); }
       return h;
     },
     // results panel: post + show the board with the player's place
@@ -109,7 +102,7 @@
         <div class="lb-top"><h2>LEADERBOARDS</h2><button class="lb-x" title="Close">✕</button></div>
         ${games.length > 1 ? `<div class="lb-games">${games.map((g) => `<button data-g="${g}">${BOARDS[g].title}</button>`).join('')}</div>` : ''}
         <div class="lb-modes"></div><div class="lb-list big"></div>
-        <div class="lb-foot">${online ? 'Online board: everyone who plays Friminutt.' : 'Scores on this computer. Online boards can be switched on in js/scores.js.'} Playing as ${window.Profile ? Profile.avatar(null, 'sm') + ' <b>' + esc(me()) + '</b>' : ''}</div></div>`;
+        <div class="lb-foot">${S.online ? '<i class="live-dot"></i> Live board: everyone who plays Friminutt.' : 'Offline: showing scores from this computer.'} Playing as ${window.Profile ? Profile.avatar(null, 'sm') + ' <b>' + esc(me()) + '</b>' : ''}</div></div>`;
       document.body.appendChild(m);
       const list = m.querySelector('.lb-list'), modes = m.querySelector('.lb-modes');
       const draw = async () => {

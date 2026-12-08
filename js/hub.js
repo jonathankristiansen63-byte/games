@@ -129,9 +129,62 @@ ${kind === 'wheelie' || kind === 'highway' ? '' : `<path d="M-10 190 C 60 150, 1
 ${trees}${kind === 'kart' ? `<g transform="translate(0 -38)">${mid}</g>` : kind === 'highway' ? `<rect y="110" width="400" height="190" fill="#3d4047"/><g transform="translate(0 -34)">${mid}</g>` : mid}</svg>`;
   }
 
+  // grind game cards
+  const GRIND = { arena: 1, mine: 1, fish: 1, grind: 1 };
+  function grindArt(kind) {
+    const id = 'g' + (uid++);
+    const R = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+    const defs = `<defs><radialGradient id="${id}g"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".4" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><filter id="${id}b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>`;
+    if (kind === 'arena') {
+      let orbs = '', blobs = '';
+      const cols = ['#ff4d6d', '#ffd23f', '#3dd6ff', '#9b5cff', '#2bd97c'];
+      for (let i = 0; i < 26; i++) { const c = cols[i % 5]; orbs += `<circle cx="${20 + R(i) * 360}" cy="${30 + R(i + 50) * 250}" r="${2 + R(i + 9) * 3}" fill="${c}"/><circle cx="${20 + R(i) * 360}" cy="${30 + R(i + 50) * 250}" r="9" fill="${c}" opacity=".25" filter="url(#${id}b)"/>`; }
+      const war = (x, y, r, c, ang, len) => `<g transform="translate(${x} ${y})"><g transform="rotate(${ang})"><rect x="${r - 4}" y="-3" width="${len}" height="6" rx="3" fill="#e9f1ff"/><rect x="${r - 6}" y="-7" width="5" height="14" rx="2" fill="#5b4632"/></g><circle r="${r}" fill="${c}"/><circle r="${r}" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="3"/><circle cx="${-r * 0.3}" cy="${-r * 0.25}" r="${r * 0.16}" fill="#fff"/><circle cx="${r * 0.3}" cy="${-r * 0.25}" r="${r * 0.16}" fill="#fff"/><circle cx="${-r * 0.27}" cy="${-r * 0.22}" r="${r * 0.08}" fill="#111"/><circle cx="${r * 0.33}" cy="${-r * 0.22}" r="${r * 0.08}" fill="#111"/></g>`;
+      blobs = war(205, 165, 34, '#ffd23f', -28, 92) + war(90, 92, 18, '#ff4d6d', 40, 40) + war(320, 235, 22, '#3dd6ff', 200, 52) + war(325, 70, 14, '#9b5cff', 140, 30);
+      return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs}<pattern id="${id}p" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#1f5a3a"/><path d="M0 0H40V40" fill="none" stroke="#2a6e48" stroke-width="2"/></pattern></defs>
+<rect width="400" height="300" fill="url(#${id}p)"/><rect width="400" height="300" fill="url(#${id}g)" opacity=".18"/>${orbs}<circle cx="205" cy="165" r="80" fill="#ffd23f" opacity=".12" filter="url(#${id}b)"/>${blobs}
+<path d="M120 135 q 40 -60 120 -40" stroke="#fff" stroke-width="4" fill="none" opacity=".5" stroke-linecap="round"/></svg>`;
+    }
+    if (kind === 'mine') {
+      let gems = '';
+      const gc = ['#ff4fa3', '#3dd6ff', '#ffd23f', '#9b5cff', '#2bd97c'];
+      for (let i = 0; i < 14; i++) { const x = 20 + R(i + 3) * 360, y = 140 + R(i + 77) * 150, s = 6 + R(i + 5) * 9, c = gc[i % 5]; gems += `<g transform="translate(${x} ${y}) rotate(${R(i) * 60 - 30})"><circle r="${s * 2}" fill="${c}" opacity=".3" filter="url(#${id}b)"/><path d="M0 ${-s} L${s * 0.8} 0 L0 ${s} L${-s * 0.8} 0Z" fill="${c}"/><path d="M0 ${-s} L${s * 0.8} 0 L0 0Z" fill="#fff" opacity=".45"/></g>`; }
+      return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs}<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd0ff"/><stop offset="1" stop-color="#cde9ff"/></linearGradient></defs>
+<rect width="400" height="300" fill="#2a1a12"/><rect width="400" height="70" fill="url(#${id}s)"/><path d="M0 62 Q100 50 200 62 T400 58 V80 H0Z" fill="#6aa84a"/>
+<rect y="78" width="400" height="60" fill="#7a4f33"/><rect y="138" width="400" height="60" fill="#5a3a2a"/><rect y="198" width="400" height="60" fill="#3c2a30"/><rect y="258" width="400" height="42" fill="#2a1f3a"/>
+<path d="M0 138 Q60 128 120 140 T240 136 T400 140" stroke="#000" stroke-opacity=".2" stroke-width="4" fill="none"/><path d="M0 198 Q80 188 160 200 T400 196" stroke="#000" stroke-opacity=".2" stroke-width="4" fill="none"/>
+<path d="M170 78 h60 v120 h-60z" fill="#1a110c" opacity=".55"/>${gems}
+<g transform="translate(200 120) rotate(-35)"><rect x="-4" y="-8" width="8" height="78" rx="3" fill="#8a5a33"/><path d="M-44 -6 Q0 -32 44 -6 L40 2 Q0 -18 -40 2Z" fill="#c9d3e0"/></g>
+<circle cx="230" cy="150" r="22" fill="#fff" opacity=".25" filter="url(#${id}b)"/></svg>`;
+    }
+    if (kind === 'fish') {
+      return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs}<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3f8f"/><stop offset=".6" stop-color="#ff8a5c"/><stop offset="1" stop-color="#ffd29a"/></linearGradient><linearGradient id="${id}w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f8fb8"/><stop offset="1" stop-color="#0b2a4a"/></linearGradient></defs>
+<rect width="400" height="300" fill="url(#${id}s)"/><circle cx="290" cy="128" r="30" fill="#ffe3a8" filter="url(#${id}b)"/><circle cx="290" cy="128" r="22" fill="#fff2cf"/>
+<path d="M0 140 L60 105 L110 130 L170 95 L230 135 L400 120 V150 H0Z" fill="#4a3f6e"/><path d="M0 148 Q100 138 200 148 T400 146 V156 H0Z" fill="#2c5a3a"/>
+<rect y="152" width="400" height="148" fill="url(#${id}w)"/><path d="M240 158 h100" stroke="#ffe3a8" stroke-width="3" opacity=".6"/><path d="M255 168 h70" stroke="#ffe3a8" stroke-width="2" opacity=".4"/>
+<rect x="0" y="140" width="120" height="12" fill="#7a5134"/><rect x="20" y="150" width="7" height="50" fill="#5a3a24"/><rect x="90" y="150" width="7" height="50" fill="#5a3a24"/>
+<path d="M95 70 Q170 40 205 158" stroke="#eee" stroke-width="1.3" fill="none"/><rect x="60" y="64" width="54" height="5" rx="2" fill="#3a2a1a" transform="rotate(-24 87 66)"/>
+<circle cx="205" cy="160" r="6" fill="#ff3b3b"/><rect x="199" y="160" width="12" height="4" fill="#fff"/><circle cx="205" cy="160" r="16" fill="none" stroke="#fff" stroke-opacity=".5"/><circle cx="205" cy="160" r="26" fill="none" stroke="#fff" stroke-opacity=".25"/>
+<g transform="translate(250 235)" opacity=".85"><path d="M-40 0 Q0 -24 40 0 Q0 24 -40 0Z" fill="#ffb347"/><path d="M40 0 L62 -16 L58 0 L62 16Z" fill="#ff8c1a"/><circle cx="-24" cy="-4" r="4" fill="#1b1b1b"/></g>
+<g transform="translate(110 260) scale(.6)" opacity=".6"><path d="M-40 0 Q0 -24 40 0 Q0 24 -40 0Z" fill="#7fe0ff"/><path d="M40 0 L62 -16 L58 0 L62 16Z" fill="#4fc3f7"/></g></svg>`;
+    }
+    // rail grinding: neon city
+    let city = '';
+    for (let i = 0; i < 14; i++) { const w = 22 + R(i) * 30, h = 60 + R(i + 20) * 120, x = i * 30 - 10; city += `<rect x="${x}" y="${200 - h}" width="${w}" height="${h}" fill="${i % 2 ? '#1a1740' : '#221d52'}"/>`; for (let j = 0; j < 6; j++) if (R(i * 9 + j) > 0.45) city += `<rect x="${x + 4 + (j % 2) * 10}" y="${210 - h + Math.floor(j / 2) * 18}" width="5" height="7" fill="${R(j + i) > 0.5 ? '#ffd23f' : '#3dd6ff'}" opacity=".8"/>`; }
+    let sparks = '';
+    for (let i = 0; i < 14; i++) sparks += `<circle cx="${170 - R(i) * 60}" cy="${206 + R(i + 4) * 14 - 7}" r="${1 + R(i + 8) * 2}" fill="${i % 3 ? '#ffd23f' : '#fff'}"/>`;
+    return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs}<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0a2a"/><stop offset="1" stop-color="#5b1f6e"/></linearGradient></defs>
+<rect width="400" height="300" fill="url(#${id}s)"/><circle cx="320" cy="60" r="26" fill="#ff4fa3" opacity=".5" filter="url(#${id}b)"/><circle cx="320" cy="60" r="18" fill="#ffc2e0"/>${city}<rect y="200" width="400" height="100" fill="#151229"/>
+<path d="M-10 212 L410 196" stroke="#ff4fa3" stroke-width="5"/><path d="M-10 212 L410 196" stroke="#ff4fa3" stroke-width="12" opacity=".3" filter="url(#${id}b)"/>
+<path d="M-10 262 L410 236" stroke="#3dd6ff" stroke-width="5"/><path d="M-10 262 L410 236" stroke="#3dd6ff" stroke-width="12" opacity=".3" filter="url(#${id}b)"/>
+${[40, 120, 200, 280, 360].map((x) => `<rect x="${x}" y="${212 - x * 0.038}" width="4" height="30" fill="#2c2752"/><rect x="${x}" y="${262 - x * 0.062}" width="4" height="30" fill="#2c2752"/>`).join('')}
+${sparks}<g transform="translate(190 160) rotate(-6)"><rect x="-30" y="42" width="60" height="6" rx="3" fill="#ffd23f"/><circle cx="-20" cy="50" r="3.5" fill="#fff"/><circle cx="20" cy="50" r="3.5" fill="#fff"/>
+<path d="M-6 40 L-12 18 L2 0 L12 18 L8 40" stroke="#ff4fa3" stroke-width="9" fill="none" stroke-linecap="round"/><rect x="-10" y="-30" width="22" height="34" rx="8" fill="#3dd6ff"/><circle cx="1" cy="-40" r="10" fill="#f2c9a0"/><path d="M-10 -44 Q1 -58 12 -44Z" fill="#1b1b2e"/>
+<path d="M-6 -22 L-30 -6 M8 -22 L34 -34" stroke="#3dd6ff" stroke-width="7" stroke-linecap="round"/></g></svg>`;
+  }
+
   // ---------- hub ----------
   const hub = $('hub'), game = $('game');
-  $('heroArt').innerHTML = art('park');
   function heroStats() {
     const b = S.loadBest();
     const items = [['MOUNTAINS', '4'], ['PARK BEST', b.park && b.park.score ? S.fmt(b.park.score) : '—'], ['SLALOM BEST', b.slalom && b.slalom.time ? S.fmtTime(b.slalom.time) : '—']];
@@ -152,40 +205,124 @@ ${trees}${kind === 'kart' ? `<g transform="translate(0 -38)">${mid}</g>` : kind 
     wheelie: () => { const b = saved('wheelie'); return b.endless ? 'BEST ' + S.fmt(b.endless) : b.chal ? 'BEST ' + S.fmt(b.chal) + ' m' : ''; },
     highway: () => { const b = saved('highway'); return b.rush ? 'BEST ' + S.fmt(b.rush) : b.wrong ? 'BEST ' + S.fmt(b.wrong) : b.time ? 'BEST ' + S.fmt(b.time) + ' m' : ''; },
   };
-  const winter = [
-    { kind: 'park', title: 'Peak Rush', sub: '3D freestyle skiing', play: true },
-    { kind: 'sled', title: 'Sled Rush', sub: 'Endless downhill sledding', href: 'play/sled.html', game: 'sled' },
-    { kind: 'hockey', title: 'Ice Shootout', sub: 'Pond hockey: shooter or goalie', href: 'play/hockey.html', game: 'hockey' },
-    { kind: 'snowball', title: 'Snowball Fight', sub: 'Hold the snow fort', href: 'play/snowball.html', game: 'snowball' },
+  Object.assign(BEST, {
+    arena: () => { const b = saved('arena'); return b.ffa ? 'BEST ' + S.fmt(b.ffa) : ''; },
+    mine: () => { const g = window.Player && Player.gameSave('mine'); return g && g.depth ? 'DEPTH ' + S.fmt(g.depth) + ' m' : ''; },
+    fish: () => { const g = window.Player && Player.gameSave('fish'); return g && g.caught ? S.fmt(g.caught) + ' FISH' : ''; },
+    grind: () => { const b = saved('grind'); return b.endless ? 'BEST ' + S.fmt(b.endless) : ''; },
+  });
+  // every game on the hub. cat: shelf, tags: tabs it shows under
+  const GAMES = [
+    { id: 'arena', title: 'Sword Arena', sub: 'Online battle arena: level up, grow your sword', href: 'play/arena.html', art: 'arena', cat: 'grind', tags: ['online', 'grind'], badge: 'ONLINE' },
+    { id: 'mine', title: 'Gem Mine', sub: 'Clicker: dig deeper, hire miners, rebirth', href: 'play/mine.html', art: 'mine', cat: 'grind', tags: ['grind'], badge: 'NEW' },
+    { id: 'fish', title: 'Lucky Lake', sub: 'Fishing: catch 30 kinds, upgrade your rod', href: 'play/fish.html', art: 'fish', cat: 'grind', tags: ['grind'], badge: 'NEW' },
+    { id: 'grind', title: 'Rail Rush', sub: 'Endless rail grinding through the city', href: 'play/grind.html', art: 'grind', cat: 'grind', tags: ['online', 'grind'], badge: 'NEW' },
+    { id: 'peak', title: 'Peak Rush', sub: '3D freestyle skiing', play: true, art: 'park', cat: 'winter', tags: [] },
+    { id: 'sled', title: 'Sled Rush', sub: 'Endless downhill sledding', href: 'play/sled.html', art: 'sled', cat: 'winter', tags: ['online'] },
+    { id: 'hockey', title: 'Ice Shootout', sub: 'Pond hockey: shooter or goalie', href: 'play/hockey.html', art: 'hockey', cat: 'winter', tags: ['online'] },
+    { id: 'snowball', title: 'Snowball Fight', sub: 'Hold the snow fort', href: 'play/snowball.html', art: 'snowball', cat: 'winter', tags: ['online'] },
+    { id: 'kart', title: 'Kart Racing', sub: 'Three tracks, drifts and items', href: 'play/kart.html', art: 'kart', summer: true, cat: 'summer', tags: ['online'] },
+    { id: 'skate', title: 'Skate Park', sub: 'Flips, grinds and combos', href: 'play/skate.html', art: 'skate', summer: true, cat: 'summer', tags: ['online'] },
+    { id: 'plane', title: 'Paper Plane', sub: 'Glide as far as you can', href: 'play/plane.html', art: 'plane', summer: true, cat: 'summer', tags: ['online'] },
+    { id: 'golf', title: 'Mini Golf', sub: 'Nine crazy holes by the sea', href: 'play/golf.html', art: 'golf', summer: true, cat: 'summer', tags: ['online'] },
+    { id: 'highway', title: 'Highway Rush', sub: 'Cars and bikes through traffic', href: 'play/highway.html', art: 'highway', summer: true, cat: 'motor', tags: ['online'] },
+    { id: 'wheelie', title: 'Wheelie Run', sub: 'Keep the front wheel up', href: 'play/wheelie.html', art: 'wheelie', summer: true, cat: 'motor', tags: ['online'] },
   ];
-  const summer = [
-    { kind: 'kart', title: 'Kart Racing', sub: 'Three tracks, drifts and items', href: 'play/kart.html', game: 'kart', summer: true },
-    { kind: 'skate', title: 'Skate Park', sub: 'Flips, grinds and combos', href: 'play/skate.html', game: 'skate', summer: true },
-    { kind: 'plane', title: 'Paper Plane', sub: 'Glide as far as you can', href: 'play/plane.html', game: 'plane', summer: true },
-    { kind: 'golf', title: 'Mini Golf', sub: 'Nine crazy holes by the sea', href: 'play/golf.html', game: 'golf', summer: true },
-  ];
-  const motor = [
-    { kind: 'highway', title: 'Highway Rush', sub: 'Cars and bikes through traffic', href: 'play/highway.html', game: 'highway', summer: true },
-    { kind: 'wheelie', title: 'Wheelie Run', sub: 'Keep the front wheel up', href: 'play/wheelie.html', game: 'wheelie', summer: true },
-  ];
+  const SHELVES = [['grind', 'Grind games', 'Level up, unlock, come back tomorrow'], ['winter', 'Winter games', ''], ['summer', 'Summer games', ''], ['motor', 'Motor games', '']];
+  const TABS = [['all', 'All games'], ['grind', 'Grind'], ['online', 'Online'], ['winter', 'Winter'], ['summer', 'Summer'], ['motor', 'Motor']];
+  let tab = (() => { try { return sessionStorage.getItem('friminutt.tab') || 'all'; } catch (e) { return 'all'; } })();
+  const artOf = (c) => (GRIND[c.art] ? grindArt(c.art) : c.summer ? summerArt(c.art) : art(c.art));
   const card = (c) => {
-    const b = c.game ? BEST[c.game]() : '';
-    const inner = `<div class="art">${c.summer ? summerArt(c.kind) : art(c.kind)}</div>${c.href ? '<span class="new">NEW</span>' : ''}<div class="meta"><b>${c.title}</b><span>${c.sub}</span>${b ? `<em>${b}</em>` : ''}</div>`;
+    const b = BEST[c.id] ? BEST[c.id]() : '';
+    const inner = `<div class="art">${artOf(c)}</div>${c.badge ? `<span class="new${c.badge === 'ONLINE' ? ' online' : ''}">${c.badge === 'ONLINE' ? '<i class="live-dot"></i>' : ''}${c.badge}</span>` : ''}<div class="meta"><b>${c.title}</b><span>${c.sub}</span>${b ? `<em>${b}</em>` : ''}</div><span class="gplay"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>`;
     return c.href ? `<a class="gcard playable" href="${c.href}">${inner}</a>` : `<div class="gcard playable" data-play="1">${inner}</div>`;
   };
-  function renderCards() { $('gameGrid').innerHTML = winter.map(card).join(''); $('summerGrid').innerHTML = summer.map(card).join(''); $('motorGrid').innerHTML = motor.map(card).join(''); }
+  function renderCards() {
+    $('hubTabs').innerHTML = TABS.map(([id, n]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${n}</button>`).join('');
+    const shelves = tab === 'all' ? SHELVES : tab === 'online' ? [['online', 'Play online', 'Quick Play drops you into a game with whoever is on']] : SHELVES.filter((x) => x[0] === tab);
+    $('hubShelves').innerHTML = shelves.map(([id, name, sub]) => {
+      const list = GAMES.filter((g) => (id === 'online' ? g.tags.includes('online') : g.cat === id));
+      return `<h2 class="hub-h2">${name}${sub ? `<small>${sub}</small>` : ''}</h2><section class="game-grid${id === 'grind' ? ' big' : ''}">${list.map(card).join('')}</section>`;
+    }).join('');
+  }
   renderCards();
   addEventListener('pageshow', renderCards);
-  $('gameGrid').addEventListener('click', (e) => { if (e.target.closest('[data-play]')) openGame(); });
-  $('playSki').addEventListener('click', openGame);
+  $('hubTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; try { sessionStorage.setItem('friminutt.tab', tab); } catch (x) {} renderCards(); });
+  $('hubShelves').addEventListener('click', (e) => { if (e.target.closest('[data-play]')) openGame(); });
+
+  // ---------- featured carousel ----------
+  const FEATURED = [
+    { id: 'arena', tag: 'NEW · ONLINE', title: 'SWORD ARENA', blurb: 'Jump into a live arena with everyone online. Collect orbs, pick upgrades, grow your sword and climb to the top of the board.', stats: () => [['PLAYERS', 'LIVE'], ['UPGRADES', '8'], ['YOUR BEST', BEST.arena() ? BEST.arena().replace('BEST ', '') : '—']] },
+    { id: 'mine', tag: 'NEW · GRIND', title: 'GEM MINE', blurb: 'Click to dig, hire miners and drills, break through ten layers of rock and rebirth for a bigger multiplier. Keeps digging while you\'re away.', stats: () => [['LAYERS', '10'], ['HELPERS', '8'], ['YOUR DEPTH', (BEST.mine() || '—').replace('DEPTH ', '')]] },
+    { id: 'fish', tag: 'NEW · GRIND', title: 'LUCKY LAKE', blurb: 'Cast, wait for the bite, then fight the fish on the line. Thirty kinds from tiny minnows to the legendary golden koi. Sell, upgrade, fish deeper.', stats: () => [['FISH TO FIND', '30'], ['SPOTS', '4'], ['CAUGHT', (BEST.fish() || '—').replace(' FISH', '')]] },
+    { id: 'grind', tag: 'NEW · 3D', title: 'RAIL RUSH', blurb: 'Grind endless rails through a neon city. Hop between rails, keep your balance, ollie the gaps and chain it all into one giant combo.', stats: () => [['RAILS', '∞'], ['TRICKS', '6'], ['YOUR BEST', (BEST.grind() || '—').replace('BEST ', '')]] },
+    { id: 'peak', tag: '3D · WINTER', title: 'PEAK RUSH', blurb: 'Freestyle skiing on four mountains. Spins, corks, grabs, rails, slalom gates and the northern lights.', stats: null },
+  ];
+  let feat = 0, featT = 0;
+  function drawHero() {
+    const f = FEATURED[feat], g = GAMES.find((x) => x.id === f.id);
+    $('heroArt').innerHTML = artOf(g);
+    $('heroTag').textContent = f.tag; $('heroTitle').textContent = f.title; $('heroBlurb').textContent = f.blurb;
+    if (f.stats) $('heroStats').innerHTML = f.stats().map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join(''); else heroStats();
+    $('heroDots').innerHTML = FEATURED.map((x, i) => `<button data-dot="${i}" class="${i === feat ? 'on' : ''}" title="${x.title}"></button>`).join('');
+    const hc = $('heroCard'); hc.classList.remove('swap'); void hc.offsetWidth; hc.classList.add('swap');
+    clearTimeout(featT); featT = setTimeout(() => { feat = (feat + 1) % FEATURED.length; drawHero(); }, 8000);
+  }
+  drawHero();
+  $('heroPrev').addEventListener('click', () => { feat = (feat + FEATURED.length - 1) % FEATURED.length; drawHero(); });
+  $('heroNext').addEventListener('click', () => { feat = (feat + 1) % FEATURED.length; drawHero(); });
+  $('heroDots').addEventListener('click', (e) => { const d = e.target.closest('[data-dot]'); if (d) { feat = +d.dataset.dot; drawHero(); } });
+  $('playSki').addEventListener('click', () => { const g = GAMES.find((x) => x.id === FEATURED[feat].id); if (g.href) location.href = g.href; else openGame(); });
   $('hubPanic').addEventListener('click', () => window.DocsDisguise && DocsDisguise.show());
-  // profile chip + leaderboards
-  const drawProfile = () => { if (window.Profile) $('hubProfile').innerHTML = Profile.avatar() + '<span>' + Profile.esc(Profile.name || 'Your name') + '</span>'; };
-  drawProfile();
+
+  // ---------- player: profile chip, level + coins, daily bonus ----------
+  const drawProfile = () => {
+    if (window.Profile) $('hubProfile').innerHTML = Profile.avatar() + '<span>' + Profile.esc(Profile.name || 'Your name') + '</span>';
+    if (window.Player) $('hubPlayer').innerHTML = Player.chipHTML();
+    drawDaily();
+  };
   if (window.Profile) Profile.onChange(drawProfile);
-  $('hubProfile').addEventListener('click', () => window.Profile && Profile.ask());
+  if (window.Player) Player.onChange(drawProfile);
+  $('hubProfile').addEventListener('click', () => (window.Player ? Player.open('me') : window.Profile && Profile.ask()));
+  $('hubPlayer').addEventListener('click', () => window.Player && Player.open('shop'));
   $('hubBoards').addEventListener('click', () => window.Scores && Scores.open());
   $('hubFriends').addEventListener('click', () => window.Net && Net.openFriends());
+  function drawDaily() {
+    if (!window.Player) return;
+    const p = Player.progress();
+    $('liveDaily').innerHTML = `<div class="live-h">YOU</div><div class="live-me">${window.Profile ? Profile.avatar(null, 'lg') : ''}<div><b>${Profile.esc(Profile.name || 'Player')}</b><span>Level ${p.lvl} · <i class="coin"></i>${Math.floor(Player.coins).toLocaleString('en-US')}</span></div></div>
+      <div class="pl-track"><i style="width:${(p.pct * 100).toFixed(1)}%"></i></div><div class="live-sub">${Math.floor(p.need - p.into)} XP to level ${p.lvl + 1}. Every game you finish counts.</div>
+      <button class="ghost-btn small" data-open="shop">FRAME SHOP</button>`;
+  }
+  $('liveDaily').addEventListener('click', (e) => { if (e.target.closest('[data-open]')) Player.open('shop'); });
+  drawProfile();
+  if (window.Player && window.Profile) { const go = () => Player.daily(); if (Profile.name) setTimeout(go, 600); else Profile.onChange(function once() { go(); }); }
+
+  // ---------- live: who's online, fresh records ----------
+  const NAMES = Object.fromEntries(GAMES.map((g) => [g.id, g.title]));
+  const esc = (x) => (window.Profile ? Profile.esc(x) : String(x));
+  const ago = (t) => { const s = Math.max(1, Math.round((Date.now() - t) / 1000)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+  async function drawLive() {
+    const on = window.Api && (await Api.ready);
+    if (!on) {
+      $('liveOnline').innerHTML = '<div class="live-h">ONLINE</div><div class="live-sub">Offline mode. Scores and progress are saved in this browser.</div>';
+      $('liveFeed').innerHTML = '<div class="live-h">FRESH RECORDS</div><div class="live-sub">Records from everyone show up here when the online server is connected.</div>';
+      return;
+    }
+    try {
+      const [o, f] = await Promise.all([Api.get('online'), Api.get('feed')]);
+      $('hubOnline').hidden = false; $('hubOnline').querySelector('b').textContent = o.count;
+      $('liveOnline').innerHTML = `<div class="live-h"><i class="live-dot"></i>ONLINE NOW · ${o.count}</div><div class="live-ppl">${o.players.slice(0, 14).map((p) => `<span class="live-p" title="${esc(p.name)}${p.page && NAMES[p.page] ? ' · ' + NAMES[p.page] : ''}">${Profile.avatar(p.name, 'sm', p.badge)}<b>${esc(p.name)}</b><small>${p.page && NAMES[p.page] ? NAMES[p.page] : 'Browsing'}</small></span>`).join('')}</div>`;
+      $('liveFeed').innerHTML = `<div class="live-h">FRESH RECORDS</div>${f.feed.length ? `<div class="live-feed">${f.feed.slice(0, 6).map((r) => {
+        const bd = window.Scores && Scores.board(r.game, r.mode), v = bd ? Scores.FMT[bd.fmt](r.value) : r.value;
+        return `<div class="live-r">${Profile.avatar(r.name, 'sm')}<span><b>${esc(r.name)}</b> got <b>#${r.rank}</b> in ${esc((NAMES[r.game] || r.game) + (bd ? ' · ' + bd.name : ''))}</span><em>${esc(v)}</em><small>${ago(r.t)}</small></div>`;
+      }).join('')}</div>` : '<div class="live-sub">No records yet today. Go set one!</div>'}`;
+    } catch (e) { /* keep the last view */ }
+  }
+  drawLive();
+  setInterval(() => { if (!document.hidden && !hub.hidden) drawLive(); }, 20000);
+  if (window.Net) Net.on('online', (n) => { $('hubOnline').hidden = false; $('hubOnline').querySelector('b').textContent = n; });
+  $('hubOnline').addEventListener('click', () => $('liveOnline').scrollIntoView({ behavior: 'smooth', block: 'center' }));
 
   // snowfall on the hub background
   const cv = $('hubSnow'), cx = cv.getContext('2d');
@@ -270,6 +407,7 @@ ${trees}${kind === 'kart' ? `<g transform="translate(0 -38)">${mid}</g>` : kind 
       : [['BEST TRICK', r.bestTrick ? r.bestTrick.name : '—'], ['TRICKS', r.tricks], ['TOP SPEED', Math.round(r.topSpeed) + ' km/h'], ['TIME', S.fmtTime(r.rawTime)], ['PERSONAL BEST', S.fmt(r.best.score || 0)]];
     $('resGrid').innerHTML = cells.map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join('');
     if (window.Scores) Scores.post($('resBoard'), 'peak', r.def.id, r.race ? Math.round(r.time * 100) / 100 : Math.round(r.score));
+    if (window.Player) Player.reward($('resXP'), 'peak', r.rawTime || r.time || 60, !!r.newBest, false);
     showOnly('results');
   };
   $('resAgain').addEventListener('click', () => { showOnly(null); S.Game.restart(); });
