@@ -1,0 +1,16 @@
+# Friminutt on Netlify: the games are plain static files, the API is one function.
+# In Netlify: Site configuration > Environment variables > add REDIS_URL = your full redis:// (or rediss://) URL.
+[build]
+  publish = "."
+  functions = "netlify/functions"
+  command = "echo static site"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["redis"]
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true

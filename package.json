@@ -1,0 +1,12 @@
+{
+  "name": "friminutt",
+  "private": true,
+  "description": "Friminutt browser games + leaderboard/online API (Netlify Function + Redis)",
+  "scripts": {
+    "dev": "node server/dev.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "redis": "^4.7.0"
+  }
+}
