@@ -21,6 +21,7 @@ function redisStore(url) {
     // keeps the higher score if the member is already there
     async zaddMax(k, score, member) { return (await c()).zAdd(k, { score, value: member }, { GT: true }); },
     async zadd(k, score, member) { return (await c()).zAdd(k, { score, value: member }); },
+    async zincrby(k, by, member) { return (await c()).zIncrBy(k, by, member); },
     async ztop(k, n) { return (await c()).zRangeWithScores(k, 0, n - 1, { REV: true }); }, // [{value, score}]
     async zrevrank(k, m) { return (await c()).zRevRank(k, m); },
     async zscore(k, m) { return (await c()).zScore(k, m); },
@@ -52,6 +53,7 @@ function memoryStore() {
     async incr(k, ttl) { const n = (Number(alive(k) && kv.get(k)) || 0) + 1; kv.set(k, String(n)); if (n === 1 && ttl) exp.set(k, Date.now() + ttl * 1000); return n; },
     async zaddMax(k, score, m) { const s = z(k); if (!s.has(m) || score > s.get(m)) s.set(m, score); return 1; },
     async zadd(k, score, m) { z(k).set(m, score); return 1; },
+    async zincrby(k, by, m) { const s = z(k); s.set(m, (s.get(m) || 0) + by); return s.get(m); },
     async ztop(k, n) { return sorted(k).slice(0, n); },
     async zrevrank(k, m) { const i = sorted(k).findIndex((r) => r.value === m); return i < 0 ? null : i; },
     async zscore(k, m) { const s = z(k); return s.has(m) ? s.get(m) : null; },

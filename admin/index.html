@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin - Tax Games</title>
+<meta name="theme-color" content="#13161f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h18a2 2 0 0 1 2 2v24l-3.67-2.2L19.67 29 16 26.8 12.33 29 8.67 26.8 5 29V5a2 2 0 0 1 2-2z' fill='%2322d67c'/%3E%3Cpath d='M10 9h12v3.5h-4.1V22h-3.8v-9.5H10z' fill='%2306210f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0b0d13; --panel: #13161f; --panel2: #1a1e2a; --panel3: #232838; --line: #262b3a; --text: #eef1f8; --mute: #8e96aa; --accent: #22d67c; --bad: #ff7a6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px Rubik, system-ui, sans-serif; }
+  button { font: inherit; }
+  .logo { width: 38px; height: 38px; }
+  /* login */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .login form { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 32px 28px; text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .login h1 { margin: 14px 0 4px; font-size: 26px; font-weight: 900; }
+  .login p { margin: 0 0 22px; color: var(--mute); }
+  .login input { width: 100%; height: 50px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 0 16px; font: 500 16px Rubik, sans-serif; outline: none; }
+  .login input:focus { border-color: var(--accent); }
+  .go { width: 100%; height: 50px; margin-top: 12px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #43f5a0, #12b866); color: #04210f; font-weight: 800; letter-spacing: .04em; cursor: pointer; }
+  .go:disabled { opacity: .6; cursor: default; }
+  .err { min-height: 20px; margin-top: 12px; color: var(--bad); font-size: 14px; }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  /* dashboard */
+  .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top h1 { margin: 0; font-size: 20px; font-weight: 900; }
+  .top h1 b { color: var(--accent); }
+  .top .upd { margin-left: auto; color: var(--mute); font-size: 13px; }
+  .btn { height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--panel3); color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; }
+  .btn:hover { background: #2d3447; }
+  main { max-width: 1200px; margin: 0 auto; padding: 22px 20px 60px; display: grid; gap: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .tile span { display: block; color: var(--mute); font-size: 13px; font-weight: 500; }
+  .tile b { display: block; margin-top: 6px; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .tile small { color: var(--mute); font-size: 12px; }
+  .tile.live { background: linear-gradient(160deg, #123222, var(--panel) 70%); border-color: #1f5a3c; }
+  .tile.live b { font-size: 44px; color: #fff; }
+  .dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 rgba(34,214,124,.6); animation: ping 1.6s infinite; vertical-align: 1px; }
+  @keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(34,214,124,0); } 100% { box-shadow: 0 0 0 0 rgba(34,214,124,0); } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; min-width: 0; }
+  .card h2 { margin: 0 0 4px; font-size: 17px; font-weight: 800; }
+  .card .sub { margin: 0 0 14px; color: var(--mute); font-size: 13px; }
+  .row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 900px) { .row2, .row3 { grid-template-columns: 1fr; } }
+  /* visitors chart: one series, so no legend; the card title names it */
+  .chart { position: relative; height: 220px; display: grid; grid-template-columns: 34px 1fr; }
+  .yax { position: relative; }
+  .yax i { position: absolute; right: 8px; transform: translateY(50%); color: var(--mute); font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; }
+  .plot { position: relative; border-bottom: 1px solid #3a4152; }
+  .grid { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(255,255,255,.05); }
+  .bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; }
+  .bar { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+  .bar i { display: block; width: 100%; min-height: 2px; margin: 0 auto; max-width: 34px; background: var(--accent); border-radius: 4px 4px 0 0; transition: opacity .12s; }
+  .bars:hover .bar i { opacity: .45; }
+  .bars .bar:hover i { opacity: 1; }
+  .xax { display: grid; grid-template-columns: 34px 1fr; margin-top: 6px; }
+  .xax div { display: flex; gap: 2px; }
+  .xax span { flex: 1; text-align: center; color: var(--mute); font-size: 11px; }
+  .tip { position: absolute; pointer-events: none; z-index: 3; background: #0b0d13; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5; white-space: nowrap; transform: translate(-50%, -100%); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .tip b { display: block; font-size: 13px; }
+  .tip em { font-style: normal; color: var(--mute); }
+  /* lists */
+  .list { display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+  .who { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel2); }
+  .av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; }
+  .who .nm { min-width: 0; flex: 1; }
+  .who .nm b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .nm small { color: var(--mute); font-size: 12px; }
+  .who .at { color: var(--mute); font-size: 13px; text-align: right; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { color: var(--mute); padding: 14px 4px; font-size: 14px; }
+  .hb { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; margin-bottom: 10px; }
+  .hb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .hb b { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .hb .track { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
+  .hb .track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--panel2); margin-bottom: 14px; }
+  .seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--mute); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .seg button.on { background: var(--panel3); color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--mute); font-weight: 500; font-size: 12px; }
+  .foot { color: var(--mute); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/js/catalog.js"></script>
+<script>
+(function () {
+  'use strict';
+  const LOGO = '<svg class="logo" viewBox="0 0 32 32"><path d="M7 3h18a2 2 0 0 1 2 2v24l-3.67-2.2L19.67 29 16 26.8 12.33 29 8.67 26.8 5 29V5a2 2 0 0 1 2-2z" fill="#22d67c"/><path d="M10 9h12v3.5h-4.1V22h-3.8v-9.5H10z" fill="#06210f"/></svg>';
+  const COLORS = ['#1a73e8', '#d93025', '#188038', '#e37400', '#9334e6', '#c5221f', '#0b8043', '#e52592', '#12a4af', '#5e35b1', '#00796b', '#f4511e'];
+  const PICS = ['', '🦊', '🐼', '🐸', '🐯', '🦁', '🐵', '🐧', '🐙', '🦄', '🐲', '🐱', '🐶', '🦈', '🐺', '👾', '🤖', '👻', '💀', '🎃', '👽', '😎', '🥶', '🤑', '🤠', '🥷', '⚽', '🏀', '🎮', '🚀', '🔥', '⚡', '🌟', '💎', '🍕', '🍩', '🧃', '🛹', '🏎️', '👑'];
+  const app = document.getElementById('app');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+  const KEY = 'tax.admin';
+  let token = sessionStorage.getItem(KEY) || '';
+  let data = null, gameRange = 'today', timer = null, last = 0;
+
+  const api = async (route, body) => {
+    const r = await fetch('/api/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong'), { status: r.status });
+    return j;
+  };
+  const title = (id) => {
+    if (!id || id === 'hub' || id === 'home') return 'Browsing games';
+    const g = window.TaxCatalog && TaxCatalog.ALL.find((x) => x.id === id);
+    return g ? g.title : id;
+  };
+  const avatar = (p) => {
+    const m = /^(\d+)\.(\d+)$/.exec(p.pic || '');
+    let h = 0; for (const c of String(p.name).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const bg = m ? COLORS[+m[2]] || COLORS[0] : COLORS[h % COLORS.length];
+    const face = m && +m[1] && PICS[+m[1]] ? PICS[+m[1]] : esc((String(p.name).trim()[0] || '?').toUpperCase());
+    return `<span class="av" style="background:${bg}">${face}</span>`;
+  };
+
+  // ---------- log in ----------
+  function login(msg) {
+    clearInterval(timer);
+    app.innerHTML = `<div class="login"><form autocomplete="off">${LOGO}<h1>Admin</h1><p>Tax Games traffic and players</p>
+      <input type="password" name="pw" placeholder="Password" autocomplete="current-password" autofocus>
+      <button class="go" type="submit">LOG IN</button><div class="err">${esc(msg || '')}</div></form></div>`;
+    const f = app.querySelector('form'), inp = f.pw, err = f.querySelector('.err'), go = f.querySelector('.go');
+    inp.focus();
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!inp.value) { inp.focus(); return; }
+      go.disabled = true; err.textContent = '';
+      try {
+        token = (await api('admin/login', { password: inp.value })).token;
+        sessionStorage.setItem(KEY, token);
+        dashboard();
+      } catch (x) {
+        err.textContent = x.status === 429 ? 'Too many tries. Wait 15 minutes.' : x.message;
+        f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+        inp.select(); go.disabled = false;
+      }
+    });
+  }
+
+  // ---------- dashboard ----------
+  async function load() {
+    try {
+      data = await api('admin/stats', { token });
+      last = Date.now();
+      draw();
+    } catch (x) {
+      if (x.status === 401) { sessionStorage.removeItem(KEY); token = ''; login('Logged out. Log in again.'); }
+    }
+  }
+  function dashboard() {
+    app.innerHTML = `<div class="top">${LOGO}<h1>Tax Games <b>Admin</b></h1><span class="upd" id="upd">Loading…</span><button class="btn" id="out">Log out</button></div><main id="main"></main>`;
+    document.getElementById('out').addEventListener('click', async () => { try { await api('admin/logout', { token }); } catch (e) { /* gone anyway */ } sessionStorage.removeItem(KEY); token = ''; login(); });
+    load();
+    clearInterval(timer);
+    timer = setInterval(() => {
+      const u = document.getElementById('upd');
+      if (u && last) u.textContent = 'Updated ' + Math.round((Date.now() - last) / 1000) + 's ago';
+      if (last && Date.now() - last > 10000 && !document.hidden) { last = Date.now(); load(); }
+    }, 1000);
+  }
+
+  function chart(days) {
+    const d = days.slice().reverse(); // oldest first
+    const top = Math.max(4, ...d.map((x) => x.visitors));
+    const mag = Math.pow(10, Math.floor(Math.log10(top)));
+    const step = top / mag > 5 ? mag : mag / 2 >= 1 ? mag / 2 : 1;
+    const max = Math.ceil(top / step) * step;
+    const ticks = []; for (let v = 0; v <= max; v += step) ticks.push(v);
+    const short = (s) => { const p = s.split('-'); return +p[2] + '/' + +p[1]; };
+    return `<div class="chart"><div class="yax">${ticks.map((v) => `<i style="bottom:${(v / max) * 100}%">${fmt(v)}</i>`).join('')}</div>
+      <div class="plot" id="plot">${ticks.slice(1).map((v) => `<div class="grid" style="bottom:${(v / max) * 100}%"></div>`).join('')}
+        <div class="bars">${d.map((x, i) => `<div class="bar" data-i="${i}"><i style="height:${(x.visitors / max) * 100}%"></i></div>`).join('')}</div></div></div>
+      <div class="xax"><span></span><div>${d.map((x, i) => `<span>${(d.length - 1 - i) % 2 === 0 ? (i === d.length - 1 ? 'Today' : short(x.d)) : ''}</span>`).join('')}</div></div>`;
+  }
+  function bars(rows, name) {
+    if (!rows.length) return '<div class="empty">Nothing yet.</div>';
+    const max = Math.max(...rows.map((r) => r.n));
+    return rows.map((r) => `<div class="hb"><span>${esc(name ? name(r.id) : r.id)}</span><b>${fmt(r.n)}</b><div class="track"><i style="width:${(r.n / max) * 100}%"></i></div></div>`).join('');
+  }
+
+  function draw() {
+    const m = document.getElementById('main'); if (!m || !data) return;
+    const t = data.days[0], y = data.days[1] || {};
+    const diff = (a, b) => (b ? (a >= b ? '+' : '') + fmt(a - b) + ' vs yesterday' : '');
+    const dev = data.devices.today, devAll = dev.reduce((s, r) => s + r.n, 0);
+    const phone = (dev.find((r) => r.id === 'phone') || { n: 0 }).n;
+    const g = data.games[gameRange];
+    m.innerHTML = `
+      <div class="tiles">
+        <div class="tile live"><span><i class="dot"></i>On right now</span><b>${fmt(data.now.count)}</b><small>Most at once today: ${fmt(t.peak)}</small></div>
+        <div class="tile"><span>Visitors today</span><b>${fmt(t.visitors)}</b><small>${diff(t.visitors, y.visitors)}</small></div>
+        <div class="tile"><span>New visitors today</span><b>${fmt(t.fresh)}</b><small>First time on the site</small></div>
+        <div class="tile"><span>Page views today</span><b>${fmt(t.views)}</b><small>${diff(t.views, y.views)}</small></div>
+        <div class="tile"><span>Sign ups today</span><b>${fmt(t.signups)}</b><small>${fmt(data.totals.onBoard)} accounts on the board</small></div>
+        <div class="tile"><span>Visitors, last 7 days</span><b>${fmt(data.days.slice(0, 7).reduce((s, x) => s + x.visitors, 0))}</b><small>Someone on 2 days counts twice</small></div>
+      </div>
+      <div class="row2">
+        <div class="card"><h2>Visitors per day</h2><p class="sub">Different people each day, last 14 days. Hover a bar for more.</p>${chart(data.days)}</div>
+        <div class="card"><h2>On right now <span style="color:var(--mute);font-weight:500">${fmt(data.now.count)}</span></h2><p class="sub">Everyone with Tax Games open in the last 45 seconds</p>
+          <div class="list">${data.now.players.length ? data.now.players.map((p) => `<div class="who">${avatar(p)}<div class="nm"><b>${esc(p.name)}</b><small>${p.u ? '@' + esc(p.u) : 'guest'}${p.lvl ? ' · level ' + p.lvl : ''}</small></div><div class="at">${esc(title(p.page))}${p.party ? ' · party' : ''}</div></div>`).join('') : '<div class="empty">No one is on right now.</div>'}</div></div>
+      </div>
+      <div class="row3">
+        <div class="card"><h2>Most played</h2><p class="sub">Times a game page was opened</p>
+          <div class="seg"><button data-r="today" class="${gameRange === 'today' ? 'on' : ''}">Today</button><button data-r="week" class="${gameRange === 'week' ? 'on' : ''}">7 days</button></div>${bars(g, title)}</div>
+        <div class="card"><h2>Where they came from</h2><p class="sub">Other sites that sent visitors, last 7 days</p>${bars(data.refs.week)}</div>
+        <div class="card"><h2>Phone or computer</h2><p class="sub">Page views today</p>${devAll ? bars(dev) + `<div class="empty">${Math.round((phone / devAll) * 100)}% on phones</div>` : '<div class="empty">Nothing yet.</div>'}</div>
+      </div>
+      <div class="card"><h2>Day by day</h2><p class="sub">Days in Norwegian time</p>
+        <table><thead><tr><th>Day</th><th>Visitors</th><th>New</th><th>Page views</th><th>Sign ups</th><th>Most online</th></tr></thead>
+        <tbody>${data.days.map((x) => `<tr><td>${x.d}</td><td>${fmt(x.visitors)}</td><td>${fmt(x.fresh)}</td><td>${fmt(x.views)}</td><td>${fmt(x.signups)}</td><td>${fmt(x.peak)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="foot">Counting started when this page was added. Storage: ${esc(data.store)}${data.store === 'memory' ? ' (local test, forgets everything on restart)' : ''}.</div>`;
+    m.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { gameRange = b.dataset.r; draw(); }));
+    // hover tooltip on the bars
+    const plot = document.getElementById('plot'), d = data.days.slice().reverse();
+    let tip = null;
+    plot.addEventListener('mousemove', (e) => {
+      const b = e.target.closest('.bar');
+      if (!b) { if (tip) { tip.remove(); tip = null; } return; }
+      const x = d[+b.dataset.i];
+      if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; plot.appendChild(tip); }
+      tip.innerHTML = `<b>${x.d}</b>${fmt(x.visitors)} <em>visitors</em><br>${fmt(x.fresh)} <em>new</em> · ${fmt(x.views)} <em>page views</em><br>${fmt(x.signups)} <em>sign ups</em> · ${fmt(x.peak)} <em>most online</em>`;
+      const r = plot.getBoundingClientRect(), br = b.getBoundingClientRect();
+      tip.style.left = Math.max(90, Math.min(r.width - 90, br.left - r.left + br.width / 2)) + 'px';
+      tip.style.top = Math.max(0, b.querySelector('i').getBoundingClientRect().top - r.top - 8) + 'px';
+    });
+    plot.addEventListener('mouseleave', () => { if (tip) { tip.remove(); tip = null; } });
+  }
+
+  if (token) dashboard(); else login();
+})();
+</script>
+</body>
+</html>

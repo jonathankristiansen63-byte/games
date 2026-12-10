@@ -27,6 +27,14 @@ const json = (s) => { try { return JSON.parse(s); } catch (e) { return null; } }
 const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(String(pw), salt, 32, (e, k) => (e ? no(e) : ok(k.toString('hex')))));
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
+// ---------- traffic stats for the admin page (counted per day, Norwegian time; kept 120 days) ----------
+const ST_TTL = 120 * 86400;
+const day = (t) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date(t || Date.now()));
+const cleanRef = (s) => { s = String(s || '').toLowerCase().replace(/^www\./, ''); return /^[a-z0-9.-]{3,60}$/.test(s) ? s : ''; };
+async function bump(db, key, member) { await db.zincrby(key, 1, member); await db.expire(key, ST_TTL); }
+// the admin password: only its scrypt hash is here (or set ADMIN_PASSWORD in Netlify to use another one)
+const ADMIN = { salt: 'ac0d84076609126a1f74c57bb11457d7', h: 'c05da3ae0ec045509aa667b5d3ecaaa3941c655a05afd3741249d624568a6ccc' };
+
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const bad = (msg) => { throw new HttpError(400, msg); };
 
@@ -88,6 +96,66 @@ const routes = {
     const u = String(q.user || '').toLowerCase();
     return topList(db, 'coins', 'all', false, num(q.n, 1, 50, 50), '', isUser(u) ? '@' + u : '');
   },
+  // one per page opened: page views, games opened, new visitors, where they came from, phone or computer
+  async hit(db, q, b, ip) {
+    await limit(db, ip, 'hit', 30, 60);
+    const d = day();
+    await db.incr('st:v:' + d, ST_TTL);
+    if (b.first) await db.incr('st:n:' + d, ST_TTL);
+    if (slug(b.game)) await bump(db, 'st:g:' + d, b.game);
+    const ref = cleanRef(b.ref);
+    if (ref) await bump(db, 'st:r:' + d, ref);
+    await bump(db, 'st:d:' + d, b.m ? 'phone' : 'computer');
+    return { ok: true };
+  },
+
+  // ---------- admin page (/admin) ----------
+  async 'admin/login'(db, q, b, ip) {
+    await limit(db, ip, 'admin', 6, 900);
+    const pw = String(b.password || '').slice(0, 200);
+    const env = process.env.ADMIN_PASSWORD;
+    const a = Buffer.from(await scrypt(pw, ADMIN.salt), 'hex');
+    const want = Buffer.from(env ? await scrypt(env, ADMIN.salt) : ADMIN.h, 'hex');
+    if (!pw || !crypto.timingSafeEqual(a, want)) throw new HttpError(401, 'Wrong password');
+    const token = crypto.randomBytes(24).toString('hex');
+    await db.set('adm:' + token, '1', 12 * 3600);
+    return { token };
+  },
+  async 'admin/logout'(db, q, b) { if (/^[a-f0-9]{48}$/.test(String(b.token || ''))) await db.del('adm:' + b.token); return { ok: true }; },
+  async 'admin/stats'(db, q, b, ip) {
+    await limit(db, ip, 'adminstats', 60, 60);
+    const t = String(b.token || '');
+    if (!/^[a-f0-9]{48}$/.test(t) || !(await db.get('adm:' + t))) throw new HttpError(401, 'Log in again');
+    const now = Date.now();
+    // right now
+    const codes = await db.zrangebyscore('online', now - PRES_TTL * 1000, '+inf');
+    const ps = (await db.mget(codes.map((c) => 'pres:' + c))).map(json).filter(Boolean);
+    const players = ps.sort((x, y) => y.t - x.t).map((p) => ({ name: p.name, u: isUser(p.code) ? p.code : '', page: p.page, lvl: p.lvl, pic: p.pic || '', party: !!p.party }));
+    // the last 14 days
+    const ds = Array.from({ length: 14 }, (_, i) => day(now - i * 86400000));
+    const kinds = ['v', 'n', 's', 'peak'];
+    const vals = await db.mget(ds.flatMap((d) => kinds.map((k) => `st:${k}:${d}`)));
+    const days = [];
+    for (let i = 0; i < ds.length; i++) {
+      const v = (k) => Number(vals[i * kinds.length + kinds.indexOf(k)]) || 0;
+      days.push({ d: ds[i], visitors: await db.zcard('st:u:' + ds[i]), views: v('v'), fresh: v('n'), signups: v('s'), peak: v('peak') });
+    }
+    // top games, sites and devices: today and the last 7 days
+    const top = async (k, n) => {
+      const today = (await db.ztop(`st:${k}:${ds[0]}`, n)).map((r) => ({ id: r.value, n: r.score }));
+      const week = new Map();
+      for (const d of ds.slice(0, 7)) for (const r of await db.ztop(`st:${k}:${d}`, 50)) week.set(r.value, (week.get(r.value) || 0) + r.score);
+      return { today, week: [...week].map(([id, n]) => ({ id, n })).sort((x, y) => y.n - x.n).slice(0, n) };
+    };
+    return {
+      now: { count: players.length, players: players.slice(0, 100) },
+      days,
+      games: await top('g', 12), refs: await top('r', 10), devices: await top('d', 3),
+      totals: { accounts: Number(await db.get('st:accounts')) || 0, onBoard: await db.zcard('lb:coins:all') },
+      store: db.kind, time: now,
+    };
+  },
+
   async feed(db) { return { feed: (await db.lrange('feed', 0, 19)).map(json).filter(Boolean) }; },
 
   // ---------- presence, friends, invites, open parties ----------
@@ -119,6 +187,10 @@ const routes = {
     const inbox = (await db.lrange('inbox:' + code, 0, 19)).map(json).filter((m) => m && now - m.t < 90000);
     if (inbox.length) await db.del('inbox:' + code);
     const online = await db.zrangebyscore('online', now - PRES_TTL * 1000, '+inf');
+    const d = day(now);
+    await db.zadd('st:u:' + d, now, code);
+    if (Math.random() < 0.05) await db.expire('st:u:' + d, ST_TTL);
+    if (online.length > (Number(await db.get('st:peak:' + d)) || 0)) await db.set('st:peak:' + d, online.length, ST_TTL);
     return { online: online.length, friends, inbox };
   },
   async online(db) {
@@ -179,6 +251,8 @@ const routes = {
     // progress brought in from guest play can't be checked, so it starts with at most 3000 coins
     rec.data.coins = Math.min(3000, Math.max(0, Math.floor(Number(rec.data.coins) || 0)));
     if (!(await db.setnx('user:' + u, JSON.stringify(rec)))) throw new HttpError(409, 'That username is taken');
+    await db.incr('st:s:' + day(now), ST_TTL);
+    await db.incr('st:accounts');
     return session(db, rec);
   },
   async 'auth/login'(db, q, b, ip) {

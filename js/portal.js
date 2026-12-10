@@ -97,6 +97,17 @@
     },
   };
 
+  // counts this page view for the admin page: which page, a first visit or not, the site they came
+  // from and phone or computer. No names, nothing personal.
+  function countVisit() {
+    if (!window.Api) return;
+    let first = false, ref = '';
+    try { first = !localStorage.getItem('tax.seen'); localStorage.setItem('tax.seen', '1'); } catch (e) { /* private mode */ }
+    try { const r = document.referrer && new URL(document.referrer).hostname; if (r && r !== location.hostname) ref = r; } catch (e) { /* no referrer */ }
+    const game = PAGE === 'game' ? new URLSearchParams(location.search).get('id') || '' : '';
+    Api.post('hit', { page: PAGE, game, first, ref, m: matchMedia('(pointer: coarse)').matches }).catch(() => {});
+  }
+
   // show the player's panic key in every <kbd class="panic-key"> (docs.js)
   const keys = () => { if (window.DocsDisguise && DocsDisguise.showKeys) DocsDisguise.showKeys(); };
 
@@ -460,6 +471,7 @@
     if (PAGE === 'game') gamePage();
     else { addEventListener('hashchange', route); route(); }
     keys();
+    countVisit();
     if (PAGE === 'home' && window.Player && window.Profile) { const go = () => Player.daily(); if (Profile.name) setTimeout(go, 700); else Profile.onChange(function once() { go(); }); }
     // the first visit, once they have a name: which key is the panic button?
     if (window.Player && Player.askKey && window.Profile) {
