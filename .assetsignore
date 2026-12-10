@@ -1,0 +1,21 @@
+# files Cloudflare must NOT serve as part of the website (wrangler.jsonc uses this folder as the site)
+.git
+.github
+.claude
+.netlify
+.env
+*.env
+node_modules
+server
+netlify
+worker.js
+wrangler.jsonc
+wrangler.toml
+package.json
+package-lock.json
+netlify.toml
+README.md
+.gitignore
+.assetsignore
+.wrangler
+.dev.vars

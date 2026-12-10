@@ -328,7 +328,8 @@ const HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store', 'Content-Type': 'application/json',
 };
 // path: "/api/score" (or "/.netlify/functions/api/score"); body: raw JSON string. Resolves to { status, headers, body }
-async function dispatch(method, path, query, rawBody, ip) {
+// db: a store for this one request (worker.js on Cloudflare); otherwise the shared one from store.js
+async function dispatch(method, path, query, rawBody, ip, db) {
   if (method === 'OPTIONS') return { status: 204, headers: HEADERS, body: '' };
   const out = (status, obj) => ({ status, headers: HEADERS, body: JSON.stringify(obj) });
   try {
@@ -337,7 +338,7 @@ async function dispatch(method, path, query, rawBody, ip) {
     if (!fn) return out(404, { error: 'not found' });
     if (rawBody && rawBody.length > 200000) return out(413, { error: 'too big' });
     const body = method === 'POST' ? (typeof rawBody === 'object' && rawBody ? rawBody : json(rawBody || '{}') || {}) : {};
-    return out(200, await fn(store(), query || {}, body, String(ip || '?').split(',')[0].trim()));
+    return out(200, await fn(db || store(), query || {}, body, String(ip || '?').split(',')[0].trim()));
   } catch (e) {
     if (e instanceof HttpError) return out(e.code, { error: e.message });
     console.error(e);

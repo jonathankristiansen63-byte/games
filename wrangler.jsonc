@@ -1,0 +1,18 @@
+// Tax Games on Cloudflare Workers: the site's files plus the API in worker.js.
+// Secrets (set in the dashboard, never here): REDIS_URL, and optionally ADMIN_PASSWORD.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "taxgames",
+  "main": "worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  // server/store.js can use the redis package under Node; on Cloudflare, server/resp.js does that job
+  "alias": { "redis": "./server/no-redis.js" },
+  "observability": { "enabled": true }
+}
