@@ -188,6 +188,43 @@
   // no Tax Games scripts inside, so the page itself keeps the account up to date while it runs
   P.wake = () => { if (!PASSIVE) return; PASSIVE = false; if (sess) queueSave(); };
 
+  // ---------- first visit: pick your panic button ----------
+  const ASKED = 'tax.keyAsked';
+  P.askKey = (force) => {
+    const D = window.DocsDisguise;
+    if (!D || !D.setKey || document.getElementById('pkModal')) return;
+    if (!force) { try { if (localStorage.getItem(ASKED)) return; } catch (e) { return; } }
+    if (document.querySelector('.pf-modal')) return; // another window is open: ask next time
+    const m = document.createElement('div');
+    m.id = 'pkModal'; m.className = 'pf-modal';
+    m.innerHTML = `<div class="au-card pk-card" role="dialog" aria-label="Panic button">
+      <h2>Pick your panic button</h2>
+      <p class="au-sub">Press it any time and the screen turns into a school doc. Press it again to go back to your game.</p>
+      <kbd class="pk-key" id="pkKey">${esc(D.keyName)}</kbd>
+      <p class="pk-hint" id="pkHint">Press any key to change it</p>
+      <button class="btn-play au-go" id="pkGo">USE ${esc(D.keyName)}</button>
+      <small class="pk-note">You can change it later in Profile → Settings.</small></div>`;
+    document.body.appendChild(m);
+    const key = m.querySelector('#pkKey'), hint = m.querySelector('#pkHint'), go = m.querySelector('#pkGo');
+    const onKey = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      e.preventDefault(); e.stopPropagation();
+      if (D.setKey(e.key)) {
+        key.textContent = D.keyName; go.textContent = 'USE ' + D.keyName;
+        hint.textContent = 'Nice. Press another key to change it again'; hint.className = 'pk-hint good';
+        key.classList.remove('pop'); void key.offsetWidth; key.classList.add('pop');
+      } else { hint.textContent = "That one's used to play games. Pick another key"; hint.className = 'pk-hint bad'; }
+    };
+    const close = () => {
+      try { localStorage.setItem(ASKED, '1'); } catch (e) { /* private mode */ }
+      document.removeEventListener('keydown', onKey, true);
+      m.classList.add('out'); setTimeout(() => m.remove(), 220);
+    };
+    document.addEventListener('keydown', onKey, true);
+    go.addEventListener('click', close);
+  };
+
   // ---------- log in / sign up window ----------
   // first = the welcome on a first visit (has "play as a guest" instead of a close button)
   P.auth = (mode, first) => {

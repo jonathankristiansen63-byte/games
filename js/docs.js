@@ -319,9 +319,12 @@
     // a key press that should flip the screen: the panic key, not while typing in a box
     isPanic(e) {
       if (!e || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
+      if (String(e.key || '').toLowerCase() !== panicKey()) return false;
+      // while the doc shows, the key always takes you back (even with the cursor in the doc)
+      const h = host(), shown = h ? h.visible : api.visible;
+      if (shown) return true;
       const t = e.target;
-      if (t && t.closest && (t.closest('[data-nopanic]') || t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) return false;
-      return String(e.key || '').toLowerCase() === panicKey();
+      return !(t && t.closest && (t.closest('[data-nopanic]') || t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')));
     },
     onChange(f) { listeners.push(f); },
   };

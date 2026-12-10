@@ -438,6 +438,11 @@
     else { addEventListener('hashchange', route); route(); }
     keys();
     if (PAGE === 'home' && window.Player && window.Profile) { const go = () => Player.daily(); if (Profile.name) setTimeout(go, 700); else Profile.onChange(function once() { go(); }); }
+    // the first visit, once they have a name: which key is the panic button?
+    if (window.Player && Player.askKey && window.Profile) {
+      const ask = () => { if (Profile.name) setTimeout(() => Player.askKey(), 600); };
+      ask(); Profile.onChange(ask);
+    }
   };
   // first visit: wait (up to 2.5 s) to hear which GameDistribution games this site may show (catalog.js)
   if (C.pending) Promise.race([C.ready, new Promise((ok) => setTimeout(ok, 2500))]).then(boot);
