@@ -1,6 +1,11 @@
-// Panic button: Å swaps the whole screen to a working word-processor look-alike (and back)
+// Panic button: the panic key (O unless changed in Profile → Settings) swaps the whole screen to a
+// working word-processor look-alike (and back)
 (function () {
   'use strict';
+  const PKEY = 'tax.panicKey';
+  const BAD_KEYS = ['escape', 'tab', 'enter', ' ', 'shift', 'control', 'alt', 'meta', 'capslock', 'backspace', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'];
+  const panicKey = () => { try { return localStorage.getItem(PKEY) || 'o'; } catch (e) { return 'o'; } };
+  const keyName = (k) => (k.length === 1 ? k.toUpperCase() : k.replace(/^./, (c) => c.toUpperCase()));
   const root = document.getElementById('docs');
   const P = {
     search: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
@@ -306,11 +311,26 @@
       listeners.forEach((f) => f(false));
     },
     toggle() { const h = host(); if (h) { h.toggle(); return; } this.visible ? this.hide() : this.show(); },
+    // the panic key, shared by every Tax Games page and game (same site, same storage)
+    get key() { return panicKey(); },
+    get keyName() { return keyName(panicKey()); },
+    showKeys() { showKey(); },
+    setKey(k) { k = String(k || '').toLowerCase(); if (!k || BAD_KEYS.includes(k)) return false; try { localStorage.setItem(PKEY, k); } catch (e) { return false; } showKey(); return true; },
+    // a key press that should flip the screen: the panic key, not while typing in a box
+    isPanic(e) {
+      if (!e || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return false;
+      const t = e.target;
+      if (t && t.closest && (t.closest('[data-nopanic]') || t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) return false;
+      return String(e.key || '').toLowerCase() === panicKey();
+    },
     onChange(f) { listeners.push(f); },
   };
   window.DocsDisguise = api;
   window.addEventListener('keydown', (e) => {
-    if (e.target && e.target.closest && e.target.closest('[data-nopanic]')) return; // typing a name like Håkon
-    if (e.key === 'å' || e.key === 'Å') { e.preventDefault(); e.stopPropagation(); api.toggle(); }
+    if (api.isPanic(e)) { e.preventDefault(); e.stopPropagation(); api.toggle(); }
   }, true);
+  // every <kbd class="panic-key"> on the page shows the current key
+  function showKey() { document.querySelectorAll('kbd.panic-key').forEach((k) => { k.textContent = api.keyName; }); }
+  addEventListener('storage', (e) => { if (e.key === PKEY) showKey(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showKey); else showKey();
 })();

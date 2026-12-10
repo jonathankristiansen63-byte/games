@@ -327,3 +327,37 @@ a.gcard { color: inherit; text-decoration: none; }
 .fr-msg:empty { display: none; }
 .fr-msg.good { color: #3ee08f; }
 .fr-msg.bad { color: #ff7a6b; }
+
+/* profile pictures (profile.js) */
+.pf-av.emo { font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; font-size: 19px; }
+.pf-av.sm.emo { font-size: 15px; }
+.pf-av.lg.emo { font-size: 27px; }
+.pf-av.xl.emo { font-size: 44px; }
+.pf-err { min-height: 18px; margin-top: 8px; color: #ff7a6b; font-size: 13px; }
+.pf-err:empty { min-height: 0; margin: 0; }
+.pl-me-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-pic-top { display: flex; align-items: center; gap: 16px; margin: 4px 0 16px; }
+.pl-pic-top > div { display: grid; gap: 4px; }
+.pl-pic-top b { font-size: 18px; }
+.pl-pic-top span { color: var(--muted); font-size: 13px; }
+.pl-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; margin: 8px 0 16px; }
+.pl-pic { aspect-ratio: 1; border-radius: 50%; border: 0; display: grid; place-items: center; color: #fff; font: 500 20px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', Roboto, sans-serif; cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.pl-pic:hover { transform: scale(1.1); }
+.pl-pic.on { box-shadow: 0 0 0 3px var(--panel, #13161f), 0 0 0 5px #22d67c; }
+.pl-cols { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+.pl-col { width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer; transition: transform .12s; }
+.pl-col:hover { transform: scale(1.12); }
+.pl-col.on { box-shadow: 0 0 0 3px var(--panel, #13161f), 0 0 0 5px #fff; }
+/* settings */
+.pl-set { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 16px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); }
+.pl-set > div:first-child { flex: 1; display: grid; gap: 4px; }
+.pl-set span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.pl-set-key { display: flex; align-items: center; gap: 10px; }
+.pl-key { min-width: 46px; height: 46px; padding: 0 10px; display: grid; place-items: center; border-radius: 10px; background: #0b0d13; border: 1px solid var(--line); border-bottom-width: 3px; font: 800 20px Rubik, sans-serif; color: #fff; }
+.pl-key.wait { animation: keyWait 1s ease-in-out infinite; border-color: #22d67c; }
+@keyframes keyWait { 50% { opacity: .4; } }
+.pl-set-msg { min-height: 18px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.pl-set-msg.good { color: #3ee08f; } .pl-set-msg.bad { color: #ff7a6b; }
+/* coins board */
+.lb-sub { margin: -6px 0 12px; color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.lb-coins { display: inline-flex; align-items: center; gap: 6px; }

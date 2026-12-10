@@ -556,13 +556,13 @@ window.KIT = (function () {
           ${optHTML}
           <div class="k-modes" id="kModes"></div>
           <div class="k-party" id="kParty"></div>
-          <div class="k-menu-foot">${window.Net && cfg.online !== false ? '<button class="ghost-btn k-quick" data-k="quick"><i class="live-dot"></i>QUICK PLAY</button><button class="ghost-btn k-friends" data-k="party">PLAY WITH FRIENDS</button>' : ''}<button class="ghost-btn" data-k="controls">CONTROLS</button>${window.Scores && Scores.BOARDS[cfg.id] ? '<button class="ghost-btn" data-k="board">LEADERBOARD</button>' : ''}<span class="k-keys"><kbd>M</kbd> sound · <kbd>Å</kbd> panic</span></div>
+          <div class="k-menu-foot">${window.Net && cfg.online !== false ? '<button class="ghost-btn k-quick" data-k="quick"><i class="live-dot"></i>QUICK PLAY</button><button class="ghost-btn k-friends" data-k="party">PLAY WITH FRIENDS</button>' : ''}<button class="ghost-btn" data-k="controls">CONTROLS</button>${window.Scores && Scores.BOARDS[cfg.id] ? '<button class="ghost-btn" data-k="board">LEADERBOARD</button>' : ''}<span class="k-keys"><kbd>M</kbd> sound · <kbd class="panic-key">${window.DocsDisguise ? DocsDisguise.keyName : 'O'}</kbd> panic</span></div>
         </div>
       </div>
       <div class="k-ov k-dim" id="kControls" hidden><div class="panel">
         <h2>CONTROLS</h2>
         <div class="ctrl-grid">${(cfg.controls || []).map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('')}
-          <div><kbd>Esc</kbd></div><div>Pause</div><div><kbd>M</kbd></div><div>Sound on / off</div><div><kbd>Å</kbd></div><div>Panic button: turns into a doc. Press again to come back</div></div>
+          <div><kbd>Esc</kbd></div><div>Pause</div><div><kbd>M</kbd></div><div>Sound on / off</div><div><kbd class="panic-key">${window.DocsDisguise ? DocsDisguise.keyName : 'O'}</kbd></div><div>Panic button: turns into a doc. Press again to come back</div></div>
         ${cfg.tip ? `<p class="tip">${cfg.tip}</p>` : '<p></p>'}
         <button class="btn-play small" data-k="ctrlClose">GOT IT</button>
       </div></div>

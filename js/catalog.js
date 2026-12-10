@@ -189,5 +189,33 @@
   ['moto-x3m', 'basket-random', 'fbwg-forest', 'snow-rider', 'paperio2', 'rooftop-snipers', 'vex10', 'drift-nitro', 'soccer-random', 'block-blast']
     .forEach((id) => { const g = GAMES.find((x) => x.id === id); if (g) g.hot = true; });
   const LISTED = PICKED.map((id) => GAMES.find((g) => g.id === id)).filter(Boolean);
-  window.TaxCatalog = { CATS, GAMES: LISTED, ALL: GAMES, get: (id) => GAMES.find((g) => g.id === id) };
+
+  // GameDistribution only runs its games on websites registered with them; anywhere else they show
+  // "not available here". Ask their game API (the same one their loader asks) what this site may run,
+  // remember the answer for 3 hours, and leave out the games that would be blocked.
+  const GD_KEY = 'tax.gd', host = location.hostname.replace(/^www\./, '');
+  const gdApi = (g) => 'https://game.api.gamedistribution.com/game/v4/get/' + g.gd + '/?domain=' + encodeURIComponent(host) + '&v=1&localTime=' + new Date().getHours();
+  let gdBlocked = new Set();
+  const hideBlocked = () => { for (let i = LISTED.length - 1; i >= 0; i--) if (LISTED[i].gd && gdBlocked.has(LISTED[i].id)) LISTED.splice(i, 1); };
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(GD_KEY)); } catch (e) { /* none */ }
+  const fresh = !!(cached && cached.host === host && Array.isArray(cached.blocked) && Date.now() - cached.t < 3 * 3600e3);
+  if (fresh) { gdBlocked = new Set(cached.blocked); hideBlocked(); }
+  const gdGames = GAMES.filter((g) => g.gd);
+  const ready = fresh || !gdGames.length || !host ? Promise.resolve(false) : (async () => {
+    const ask = async (g) => {
+      const r = await fetch(gdApi(g), { cache: 'no-store' }).then((x) => x.json());
+      const d = (r && r.result && r.result.game) || r || {};
+      return d.dmain === false || !!(d.bloc_gard && d.bloc_gard.enabled);
+    };
+    try {
+      // one game first: when the whole site isn't registered, every game says so
+      if (await ask(gdGames[0])) gdGames.forEach((g) => gdBlocked.add(g.id));
+      else (await Promise.all(gdGames.map((g) => ask(g).catch(() => false)))).forEach((b, i) => b && gdBlocked.add(gdGames[i].id));
+    } catch (e) { return false; } // couldn't ask: leave the list as it is
+    try { localStorage.setItem(GD_KEY, JSON.stringify({ host, t: Date.now(), blocked: Array.from(gdBlocked) })); } catch (e) { /* private mode */ }
+    hideBlocked();
+    return gdBlocked.size > 0;
+  })();
+  window.TaxCatalog = { CATS, GAMES: LISTED, ALL: GAMES, get: (id) => GAMES.find((g) => g.id === id), ready, pending: !fresh && gdGames.length > 0, gdBlocked: (id) => gdBlocked.has(id) };
 })();

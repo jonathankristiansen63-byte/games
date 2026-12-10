@@ -1,5 +1,5 @@
 // Tax Games bridge for the open-source games in ports/. Loaded first in each one's index.html.
-// - Å (panic key) shows the doc over the whole Tax Games tab, like in our own games
+// - the panic key (O, or what's set in Settings) shows the doc over the whole Tax Games tab, like in our own games
 // - while the doc shows, the game's sound is muted
 // - the original authors' analytics were removed; these no-op stubs keep their code from breaking
 (function () {
@@ -10,8 +10,7 @@
 
   const host = () => { try { const p = window.parent; return p !== window && p.TAX_HOST && p.DocsDisguise ? p.DocsDisguise : null; } catch (e) { return null; } };
   addEventListener('keydown', (e) => {
-    if (e.key !== 'å' && e.key !== 'Å') return;
-    const h = host(); if (!h) return;
+    const h = host(); if (!h || !h.isPanic || !h.isPanic(e)) return;
     e.preventDefault(); e.stopImmediatePropagation(); h.toggle();
   }, true);
 

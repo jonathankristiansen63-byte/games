@@ -161,7 +161,7 @@
   };
   N.friendInfo = (c) => {
     const o = N.online.get(c), r = N.remote[c], f = N.friends.find((x) => x.code === c) || {};
-    return { code: c, name: (o && o.name) || (r && r.name) || f.name || c, online: !!(o || r), page: (o && o.page) || (r && r.page) || null, lvl: r ? r.lvl : 0 };
+    return { code: c, name: (o && o.name) || (r && r.name) || f.name || c, online: !!(o || r), page: (o && o.page) || (r && r.page) || null, lvl: r ? r.lvl : 0, pic: (r && r.pic) || f.pic || '' };
   };
 
   // ---------- parties ----------
@@ -275,13 +275,13 @@
     hbBusy = true;
     try {
       const P = N.party, open = !!(N.openParty && P && P.host && page !== 'hub');
-      const body = auth({ name: myName(), page, lvl: window.Player ? Player.level : 0, badge: window.Player ? Player.badge : '', friends: N.friends.map((f) => f.code) });
+      const body = auth({ name: myName(), page, lvl: window.Player ? Player.level : 0, badge: window.Player ? Player.badge : '', pic: window.Profile ? Profile.pic : '', friends: N.friends.map((f) => f.code) });
       if (open) body.party = { game: page, open: true, size: P.players.size, max: MAX_PARTY };
       else if (lastOpen) body.closed = page;
       lastOpen = open;
       const r = await Api.post('hb', body);
       N.onlineCount = r.online; N.remote = r.friends || {};
-      for (const f of N.friends) { const x = N.remote[f.code]; if (x && x.name && f.name !== x.name) { f.name = x.name; store.set('friends', N.friends); } }
+      for (const f of N.friends) { const x = N.remote[f.code]; if (x && x.name && (f.name !== x.name || (f.pic || '') !== (x.pic || ''))) { f.name = x.name; f.pic = x.pic || ''; store.set('friends', N.friends); } }
       for (const m of r.inbox || []) onInbox(m);
       N.emit('friends'); N.emit('online', r.online);
     } catch (e) { /* offline */ }
@@ -361,7 +361,7 @@
         if (f.online && inviteGame) act = N.party && N.party.players.has(f.code) ? '<em class="fr-in">IN PARTY</em>' : `<button class="fr-btn main" data-inv="${f.code}">INVITE</button>`;
         else if (f.online && !inviteGame) act = `<select class="fr-sel" data-to="${f.code}"><option value="">INVITE TO…</option>${Object.entries(GAMES).map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select>`;
         if (f.online && f.page && GAMES[f.page]) act += `<button class="fr-btn" data-join="${f.code}" data-g="${f.page}">JOIN</button>`;
-        return `<div class="fr-row${f.online ? ' on' : ''}">${av(f.name)}<span class="fr-name"><b>${esc(f.name)}</b><small><i class="fr-dot"></i>@${esc(f.code)} · ${where}</small></span>${act}<button class="fr-rm" data-rm="${f.code}" title="Remove friend">✕</button></div>`;
+        return `<div class="fr-row${f.online ? ' on' : ''}">${window.Profile ? Profile.avatar(f.name, 'sm', '', f.pic) : ''}<span class="fr-name"><b>${esc(f.name)}</b><small><i class="fr-dot"></i>@${esc(f.code)} · ${where}</small></span>${act}<button class="fr-rm" data-rm="${f.code}" title="Remove friend">✕</button></div>`;
       }).join('') : `<div class="lb-empty">${user ? 'No friends yet. Add someone by their username, or send them yours.' : 'Your friends will show up here.'}</div>`;
       const pe = m.querySelector('#frParty');
       if (pe) {

@@ -4,7 +4,7 @@
   'use strict';
   const KEY = 'friminutt.player', SKEY = 'friminutt.session';
   // the Tax Games game page only shows your level; the game in its frame does the account syncing
-  const PASSIVE = !!window.TAX_PASSIVE;
+  let PASSIVE = !!window.TAX_PASSIVE;
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,10 +113,12 @@
   async function save() {
     if (!sess || !window.Api || saving) return;
     saving = true;
-    try { await Api.post('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '' }); P.synced = Date.now(); } catch (e) { if (e.status === 401) dropSession(); }
+    try { await Api.post('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '', lvl: prog().lvl }); P.synced = Date.now(); } catch (e) { if (e.status === 401) dropSession(); }
     saving = false;
   }
-  const snapshot = () => Object.assign({}, d, { name: (window.Profile && Profile.name) || d.name || '', friends: load('friminutt.friends', []) });
+  const snapshot = () => Object.assign({}, d, { name: (window.Profile && Profile.name) || d.name || '', pic: window.Profile ? Profile.pic : '', friends: load('friminutt.friends', []) });
+  // the account's picture comes with it
+  const takePic = (data) => { if (window.Profile && data && typeof data.pic === 'string') Profile.setPic(data.pic); };
   // full = just logged in on this computer: keep the best of both
   function mergeIn(r, full) {
     if (!r || typeof r !== 'object') return;
@@ -138,6 +140,7 @@
     sess = { token: r.token, username: r.username }; put(SKEY, sess);
     mergeIn(r.data, full);
     put('friminutt.friends', r.data && Array.isArray(r.data.friends) ? r.data.friends : []);
+    takePic(r.data);
     if (window.Profile && r.name) Profile.set(r.name);
     d.t = Date.now(); put(KEY, d);
   }
@@ -146,6 +149,7 @@
     try {
       const r = await Api.post('auth/me', { token: sess.token });
       mergeIn(r.data, false);
+      if ((r.t || 0) > (d.t || 0) - 1) takePic(r.data);
       if (window.Profile && r.name && r.name !== Profile.name) Profile.set(r.name);
       P.synced = Date.now();
       emit();
@@ -177,8 +181,12 @@
     if (e.key === KEY) { const v = load(KEY, null); if (v && (v.t || 0) >= (d.t || 0)) { d = Object.assign(BLANK(), v); lvlNow = prog().lvl; emit(); } }
     else if (e.key === SKEY) { sess = load(SKEY, null); emit(); }
   });
-  addEventListener('pagehide', () => { if (!PASSIVE && sess && window.Api && Api.on) Api.beacon('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '' }); });
+  addEventListener('pagehide', () => { if (!PASSIVE && sess && window.Api && Api.on) Api.beacon('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '', lvl: prog().lvl }); });
   if (window.Profile) Profile.onChange(() => changed());
+
+  // the game page normally leaves saving to the game in its frame; a GameDistribution or ported game has
+  // no Tax Games scripts inside, so the page itself keeps the account up to date while it runs
+  P.wake = () => { if (!PASSIVE) return; PASSIVE = false; if (sess) queueSave(); };
 
   // ---------- log in / sign up window ----------
   // first = the welcome on a first visit (has "play as a guest" instead of a close button)
@@ -193,8 +201,8 @@
       <h2 id="auH"></h2><p class="au-sub" id="auSub"></p>
       <div class="au-tabs"><button data-mode="signup">Sign up</button><button data-mode="login">Log in</button></div>
       <form class="au-form" autocomplete="on" novalidate>
-        <label class="au-field" data-for="signup"><span>Name</span><input name="name" maxlength="16" placeholder="Jonathan" autocomplete="nickname" spellcheck="false" data-nopanic><small>Shows on your profile picture, the leaderboards and the panic doc.</small></label>
-        <label class="au-field"><span>Username</span><div class="au-at"><i>@</i><input name="username" maxlength="16" placeholder="jonathan" autocomplete="username" autocapitalize="off" spellcheck="false" data-nopanic></div><small id="auUser">Friends add you with this. Letters, numbers and _.</small></label>
+        <label class="au-field" data-for="signup"><span>Name</span><input name="name" maxlength="16" placeholder="Taxman" autocomplete="nickname" spellcheck="false" data-nopanic><small>Shows on your profile picture, the leaderboards and the panic doc.</small></label>
+        <label class="au-field"><span>Username</span><div class="au-at"><i>@</i><input name="username" maxlength="16" placeholder="Taxman" autocomplete="username" autocapitalize="off" spellcheck="false" data-nopanic></div><small id="auUser">Friends add you with this. Letters, numbers and _.</small></label>
         <label class="au-field"><span>Password</span><div class="au-pw"><input name="password" type="password" maxlength="200" placeholder="At least 6 characters" data-nopanic><button type="button" class="au-eye" title="Show password">Show</button></div></label>
         <div class="au-err" id="auErr" role="alert"></div>
         <button class="btn-play au-go" id="auGo" type="submit"></button>
@@ -226,9 +234,10 @@
       if (mode !== 'signup') return;
       const u = uIn.value;
       if (!u) { hint.textContent = 'Friends add you with this. Letters, numbers and _.'; hint.className = ''; return; }
+      if (window.TaxWords && TaxWords.rude(u)) { hint.textContent = "That username isn't allowed"; hint.className = 'bad'; return; }
       if (u.length < 3 || !/^[a-z0-9]+(_[a-z0-9]+)*$/.test(u) || u.startsWith('g_')) { hint.textContent = u.length < 3 ? 'At least 3 characters' : 'Letters and numbers, with _ only between them'; hint.className = 'bad'; return; }
       checkT = setTimeout(async () => {
-        try { const r = await Api.get('auth/check', { u }); if (uIn.value !== u) return; hint.textContent = r.free ? '@' + u + ' is free ✓' : '@' + u + ' is taken'; hint.className = r.free ? 'good' : 'bad'; } catch (e) { /* offline: the signup will say */ }
+        try { const r = await Api.get('auth/check', { u }); if (uIn.value !== u) return; hint.textContent = r.free ? '@' + u + ' is free ✓' : r.rude ? "That username isn't allowed" : '@' + u + ' is taken'; hint.className = r.free ? 'good' : 'bad'; } catch (e) { /* offline: the signup will say */ }
       }, 350);
     };
     nIn.addEventListener('input', () => { if (!userTouched) { uIn.value = tidy(nIn.value.replace(/\s+/g, '_')).replace(/_+/g, '_').replace(/^_|_$/g, ''); check(); } });
@@ -243,6 +252,8 @@
       err.textContent = '';
       const shake = (el, msg) => { err.textContent = msg; el.classList.add('shake'); el.focus(); setTimeout(() => el.classList.remove('shake'), 400); };
       if (mode === 'signup' && !(window.Profile ? Profile.clean(nIn.value) : nIn.value.trim())) return shake(nIn, 'Type the name you want people to see.');
+      if (mode === 'signup' && window.Profile && Profile.rude(Profile.clean(nIn.value))) return shake(nIn, "That name isn't allowed. Pick another one.");
+      if (mode === 'signup' && window.TaxWords && TaxWords.rude(uIn.value)) return shake(uIn, "That username isn't allowed. Pick another one.");
       if (uIn.value.length < 3) return shake(uIn, 'Type a username (at least 3 characters).');
       if (pIn.value.length < (mode === 'signup' ? 6 : 1)) return shake(pIn, mode === 'signup' ? 'Your password needs at least 6 characters.' : 'Type your password.');
       go.disabled = true; go.textContent = mode === 'signup' ? 'CREATING…' : 'LOGGING IN…';
@@ -287,7 +298,7 @@
     m.id = 'plModal'; m.className = 'pf-modal';
     m.innerHTML = `<div class="lb-card pl-card" role="dialog" aria-label="Profile">
       <div class="lb-top"><h2>PROFILE</h2><button class="lb-x" title="Close">✕</button></div>
-      <div class="lb-modes pl-tabs"><button data-tab="me">YOU</button><button data-tab="shop">FRAME SHOP</button><button data-tab="acct">ACCOUNT</button></div>
+      <div class="lb-modes pl-tabs"><button data-tab="me">YOU</button><button data-tab="shop">FRAME SHOP</button><button data-tab="acct">ACCOUNT</button><button data-tab="set">SETTINGS</button></div>
       <div class="pl-body"></div></div>`;
     document.body.appendChild(m);
     const body = m.querySelector('.pl-body');
@@ -296,10 +307,24 @@
       const p = prog(), name = (window.Profile && Profile.name) || 'Player';
       if (tab === 'me') {
         const plays = Object.values(d.plays).reduce((a, b) => a + b, 0);
-        body.innerHTML = `<div class="pl-me">${window.Profile ? Profile.avatar(null, 'xl') : ''}<div><h3>${esc(name)}</h3>${sess ? `<div class="pl-user">@${esc(sess.username)}</div>` : '<div class="pl-user">Guest</div>'}<button class="ghost-btn small" data-act="rename">CHANGE NAME</button></div></div>
+        body.innerHTML = `<div class="pl-me">${window.Profile ? Profile.avatar(null, 'xl') : ''}<div><h3>${esc(name)}</h3>${sess ? `<div class="pl-user">@${esc(sess.username)}</div>` : '<div class="pl-user">Guest</div>'}<div class="pl-me-btns"><button class="ghost-btn small" data-act="rename">CHANGE NAME</button><button class="ghost-btn small" data-tab="pic">CHANGE PICTURE</button></div></div></div>
           <div class="pl-bar"><div class="pl-bar-top"><b>LEVEL ${p.lvl}</b><span>${fmt(p.into)} / ${fmt(p.need)} XP</span></div><div class="pl-track"><i style="width:${(p.pct * 100).toFixed(1)}%"></i></div></div>
           <div class="pl-stats"><div><b>${fmt(d.coins)}</b>coins</div><div><b>${fmt(d.xp)}</b>total XP</div><div><b>${fmt(plays)}</b>games played</div><div><b>${d.daily.streak || 0}</b>day streak</div></div>
           <p class="pl-note">Every finished game gives XP and coins. Level up for bonus coins, then spend them on frames in the shop.</p>`;
+      } else if (tab === 'pic' && window.Profile) {
+        const cur = /^(\d+)\.(\d+)$/.exec(Profile.pic) || [0, '0', String(Math.max(0, Profile.COLORS.indexOf(Profile.color())))];
+        const e = +cur[1], c = +cur[2];
+        body.innerHTML = `<div class="pl-pic-top">${Profile.avatar(null, 'xl')}<div><b>Pick a picture</b><span>Everyone sees it on the leaderboard and in friends lists.</span></div></div>
+          <div class="k-label">PICTURE</div>
+          <div class="pl-pics">${Profile.PICS.map((x, i) => `<button class="pl-pic${i === e ? ' on' : ''}" data-pic="${i}" title="${i ? '' : 'Your first letter'}" style="background:${Profile.COLORS[c]}">${i ? x : esc(Profile.initial())}</button>`).join('')}</div>
+          <div class="k-label">COLOUR</div>
+          <div class="pl-cols">${Profile.COLORS.map((x, i) => `<button class="pl-col${i === c ? ' on' : ''}" data-col="${i}" style="background:${x}"></button>`).join('')}</div>
+          <div class="lb-foot pl-acct-foot"><span>${sess ? 'Saved to your account.' : 'Make an account to keep it on every computer.'}</span><button class="ghost-btn small" data-tab="me">DONE</button></div>`;
+      } else if (tab === 'set') {
+        const D = window.DocsDisguise;
+        body.innerHTML = `<div class="pl-set"><div><b>Panic key</b><span>Press it any time to hide the screen behind a fake doc. Press it again to come back.</span></div>
+            ${D && D.setKey ? `<div class="pl-set-key"><kbd class="pl-key" id="plKey">${esc(D.keyName)}</kbd><button class="ghost-btn small" data-act="setkey">CHANGE</button></div>` : '<em>Not on this page</em>'}</div>
+          <div class="pl-set-msg" id="plSetMsg"></div>`;
       } else if (tab === 'shop') {
         body.innerHTML = `<div class="pl-wallet"><i class="coin"></i>${fmt(d.coins)} coins</div><div class="pl-shop">${FRAMES.map((f) => {
           const own = !f.id || d.owned.includes(f.id), on = d.badge === f.id, locked = p.lvl < f.lvl;
@@ -322,10 +347,31 @@
     m.addEventListener('click', async (e) => {
       if (e.target === m || e.target.closest('.lb-x')) { close(); return; }
       const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; draw(); return; }
+      const pk = e.target.closest('[data-pic]'), ck = e.target.closest('[data-col]');
+      if ((pk || ck) && window.Profile) {
+        const cur = /^(\d+)\.(\d+)$/.exec(Profile.pic) || [0, '0', String(Math.max(0, Profile.COLORS.indexOf(Profile.color())))];
+        Profile.setPic((pk ? pk.dataset.pic : cur[1]) + '.' + (ck ? ck.dataset.col : cur[2]));
+        draw(); return;
+      }
       const b = e.target.closest('[data-buy]'); if (b) { if (P.buy(b.dataset.buy)) toast('<span>New frame! You\'re wearing it now.</span>'); draw(); return; }
       const w = e.target.closest('[data-wear]'); if (w) { P.setBadge(w.dataset.wear); draw(); return; }
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'rename') { close(); if (window.Profile) Profile.ask(); }
+      if (a.dataset.act === 'setkey' && window.DocsDisguise) {
+        // the next key pressed becomes the panic key
+        const k = body.querySelector('#plKey'), msg = body.querySelector('#plSetMsg');
+        k.textContent = '…'; k.classList.add('wait'); a.textContent = 'PRESS A KEY'; msg.textContent = '';
+        const pick = (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          document.removeEventListener('keydown', pick, true);
+          if (ev.key === 'Escape') { draw(); return; }
+          const ok = DocsDisguise.setKey(ev.key);
+          draw();
+          const m2 = body.querySelector('#plSetMsg');
+          if (m2) { m2.textContent = ok ? 'Saved. Press ' + DocsDisguise.keyName + ' to hide the screen.' : "That key can't be the panic key (it's used to play). Try another one."; m2.className = 'pl-set-msg ' + (ok ? 'good' : 'bad'); }
+        };
+        setTimeout(() => document.addEventListener('keydown', pick, true), 0);
+      }
       if (a.dataset.act === 'copy' && sess && navigator.clipboard) navigator.clipboard.writeText('@' + sess.username).then(() => toast('<span>Username copied</span>'));
       if (a.dataset.act === 'signup' || a.dataset.act === 'login') { close(); setTimeout(() => P.auth(a.dataset.act), 210); }
       if (a.dataset.act === 'logout') { a.disabled = true; a.textContent = 'LOGGING OUT…'; await P.logout(); location.reload(); }

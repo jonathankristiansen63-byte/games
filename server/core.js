@@ -3,6 +3,7 @@
 'use strict';
 const crypto = require('crypto');
 const store = require('./store');
+const { rude } = require('../js/words.js');
 
 const PRES_TTL = 45;              // seconds a heartbeat keeps you "online"
 const LOBBY_TTL = 25;
@@ -15,7 +16,11 @@ const isUser = (v) => isId(v) && !v.startsWith('g_');
 const RESERVED = new Set(['admin', 'administrator', 'mod', 'moderator', 'taxgames', 'tax_games', 'support', 'staff', 'owner', 'system', 'null', 'undefined', 'guest', 'player']);
 const SESS_TTL = 60 * 86400;      // logged in for 60 days
 const slug = (v) => (typeof v === 'string' && SLUG.test(v) ? v : '');
-const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const tidyName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+// a name that isn't allowed (js/words.js) comes back empty, so it shows as "Player" or gets refused
+const cleanName = (s) => { const n = tidyName(s); return rude(n) ? '' : n; };
+// profile picture: "<picture>.<colour>" from the lists in js/profile.js
+const cleanPic = (s) => (/^\d{1,2}\.\d{1,2}$/.test(String(s || '')) ? String(s) : '');
 const cleanBadge = (s) => String(s || '').replace(/[^a-z0-9_-]/g, '').slice(0, 16);
 const num = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const json = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
@@ -37,7 +42,7 @@ async function topList(db, game, mode, lower, n, name, member) {
   const who = await db.mget(rows.map((r) => 'who:' + r.value));
   const list = rows.map((r, i) => {
     const w = json(who[i]) || {};
-    return { name: w.name || r.value, u: r.value[0] === '@' ? r.value.slice(1) : '', value: lower ? -r.score : r.score, lvl: w.lvl || 0, badge: w.badge || '' };
+    return { name: w.name || r.value, u: r.value[0] === '@' ? r.value.slice(1) : '', value: lower ? -r.score : r.score, lvl: w.lvl || 0, badge: w.badge || '', pic: w.pic || '' };
   });
   let rank = 0, mine = null;
   if (name || member) {
@@ -63,7 +68,7 @@ const routes = {
     const lower = !!b.lower, m = u ? '@' + u : name.toLowerCase(), key = `lb:${game}:${mode}`;
     const prev = await db.zscore(key, m);
     await db.zaddMax(key, lower ? -value : value, m);
-    await db.set('who:' + m, JSON.stringify({ name, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge) }));
+    await db.set('who:' + m, JSON.stringify({ name, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge), pic: cleanPic(b.pic) }));
     const res = await topList(db, game, mode, lower, num(q.n, 1, 50, 10), name, m);
     const improved = prev == null || (lower ? -value : value) > prev;
     if (improved && res.rank && res.rank <= 10) {
@@ -78,6 +83,11 @@ const routes = {
     const u = String(q.user || '').toLowerCase();
     return topList(db, game, mode, q.lower === '1' || q.lower === 'true', num(q.n, 1, 50, 10), cleanName(q.name), isUser(u) ? '@' + u : '');
   },
+  // most coins, accounts only
+  async coins(db, q) {
+    const u = String(q.user || '').toLowerCase();
+    return topList(db, 'coins', 'all', false, num(q.n, 1, 50, 50), '', isUser(u) ? '@' + u : '');
+  },
   async feed(db) { return { feed: (await db.lrange('feed', 0, 19)).map(json).filter(Boolean) }; },
 
   // ---------- presence, friends, invites, open parties ----------
@@ -86,7 +96,7 @@ const routes = {
     await limit(db, ip, 'hb', 30, 60);
     const code = await ident(db, b);
     const now = Date.now(), name = cleanName(b.name) || 'Player', page = slug(b.page) || 'hub';
-    const me = { code, name, page, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge), party: null, t: now };
+    const me = { code, name, page, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge), pic: cleanPic(b.pic), party: null, t: now };
     // an open party: others can find it with quick play
     const p = b.party;
     if (p && slug(p.game) && p.open) {
@@ -104,7 +114,7 @@ const routes = {
     const fr = Array.isArray(b.friends) ? b.friends.map(String).filter(isUser).slice(0, 100) : [];
     const fs = await db.mget(fr.map((c) => 'pres:' + c));
     const friends = {};
-    fr.forEach((c, i) => { const f = json(fs[i]); friends[c] = f ? { name: f.name, page: f.page, lvl: f.lvl, party: f.party } : null; });
+    fr.forEach((c, i) => { const f = json(fs[i]); friends[c] = f ? { name: f.name, page: f.page, lvl: f.lvl, pic: f.pic || '', party: f.party } : null; });
     // invites and friend requests waiting for me
     const inbox = (await db.lrange('inbox:' + code, 0, 19)).map(json).filter((m) => m && now - m.t < 90000);
     if (inbox.length) await db.del('inbox:' + code);
@@ -115,7 +125,7 @@ const routes = {
     const now = Date.now();
     const codes = (await db.zrangebyscore('online', now - PRES_TTL * 1000, '+inf')).slice(-60);
     const ps = (await db.mget(codes.map((c) => 'pres:' + c))).map(json).filter(Boolean);
-    return { count: ps.length, players: ps.reverse().map((p) => ({ name: p.name, page: p.page, lvl: p.lvl, badge: p.badge })) };
+    return { count: ps.length, players: ps.reverse().map((p) => ({ name: p.name, page: p.page, lvl: p.lvl, badge: p.badge, pic: p.pic || '' })) };
   },
   // a message to another player's inbox: an invite, or "I added you"
   async send(db, q, b, ip) {
@@ -148,13 +158,16 @@ const routes = {
   async 'auth/check'(db, q, b, ip) {
     await limit(db, ip, 'check', 60, 60);
     const u = String(q.u || '').toLowerCase();
-    return { ok: isUser(u) && !RESERVED.has(u), free: isUser(u) && !RESERVED.has(u) && !(await db.get('user:' + u)) };
+    const ok = isUser(u) && !RESERVED.has(u) && !rude(u);
+    return { ok, rude: isUser(u) && rude(u), free: ok && !(await db.get('user:' + u)) };
   },
   async 'auth/signup'(db, q, b, ip) {
     await limit(db, ip, 'signup', 8, 3600);
     const u = String(b.username || '').trim().toLowerCase().replace(/^@/, '');
     if (!isUser(u)) bad('Usernames are 3 to 16 letters or numbers (an _ in the middle is fine)');
     if (RESERVED.has(u)) throw new HttpError(409, 'That username is taken');
+    if (rude(u)) bad("That username isn't allowed. Pick another one.");
+    if (rude(tidyName(b.name))) bad("That name isn't allowed. Pick another one.");
     const name = cleanName(b.name) || bad('Pick a name');
     const pw = String(b.password || '');
     if (pw.length < 6) bad('Your password needs at least 6 characters');
@@ -163,6 +176,8 @@ const routes = {
     const now = Date.now();
     const rec = { u, name, salt, h: await scrypt(pw, salt), data: obj(b.data), t: now, ct: now };
     if (JSON.stringify(rec.data).length > 96000) rec.data = {};
+    // progress brought in from guest play can't be checked, so it starts with at most 3000 coins
+    rec.data.coins = Math.min(3000, Math.max(0, Math.floor(Number(rec.data.coins) || 0)));
     if (!(await db.setnx('user:' + u, JSON.stringify(rec)))) throw new HttpError(409, 'That username is taken');
     return session(db, rec);
   },
@@ -193,11 +208,22 @@ const routes = {
     const rec = await account(db, b.token);
     const data = obj(b.data);
     if (JSON.stringify(data).length > 96000) bad('too big');
-    rec.data = data; rec.t = Date.now();
+    // coins can only go up so fast (an allowance that refills 90 a minute, up to 4000), so editing
+    // the browser's save can't put someone at the top of the coins board
+    const now = Date.now(), before = Math.max(0, Number(rec.data && rec.data.coins) || 0);
+    let allow = Math.min(4000, (rec.allow == null ? 4000 : rec.allow) + ((now - (rec.t || now)) / 60000) * 90);
+    let coins = Math.max(0, Math.floor(Number(data.coins) || 0));
+    if (coins > before + allow) coins = Math.floor(before + allow);
+    allow -= Math.max(0, coins - before);
+    data.coins = coins; rec.allow = allow;
+    rec.data = data; rec.t = now;
     const name = cleanName(b.name);
     if (name) rec.name = name;
     await db.set('user:' + rec.u, JSON.stringify(rec));
-    return { ok: true, t: rec.t, name: rec.name };
+    // the coins leaderboard: accounts only, by the coins they have now
+    await db.zadd('lb:coins:all', coins, '@' + rec.u);
+    await db.set('who:@' + rec.u, JSON.stringify({ name: rec.name, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(data.badge), pic: cleanPic(data.pic) }));
+    return { ok: true, t: rec.t, name: rec.name, coins };
   },
 };
 async function session(db, rec) {

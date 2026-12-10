@@ -49,7 +49,7 @@
 
   // ---------- online (Friminutt API + Redis) ----------
   const lvl = () => (window.Player ? Player.level : 0), badge = () => (window.Player ? Player.badge : '');
-  const fromApi = (r) => ({ list: r.list.map((x) => ({ name: x.name, u: x.u || '', value: x.value, lvl: x.lvl, badge: x.badge })), rank: r.rank, mine: r.mine, total: r.total, where: 'online' });
+  const fromApi = (r) => ({ list: r.list.map((x) => ({ name: x.name, u: x.u || '', value: x.value, lvl: x.lvl, badge: x.badge, pic: x.pic || '' })), rank: r.rank, mine: r.mine, total: r.total, where: 'online' });
 
   const S = {
     BOARDS, FMT, board,
@@ -62,7 +62,7 @@
       const name = me();
       localAdd(game, mode, name, value);
       if (window.Api && (await Api.ready)) {
-        try { return fromApi(await Api.post('score?n=10', { game, mode, name, value, lower: !!b.lower, lvl: lvl(), badge: badge(), token: (window.Player && Player.token) || '' })); } catch (e) { /* offline: the local board still has it */ }
+        try { return fromApi(await Api.post('score?n=10', { game, mode, name, value, lower: !!b.lower, lvl: lvl(), badge: badge(), pic: window.Profile ? Profile.pic : '', token: (window.Player && Player.token) || '' })); } catch (e) { /* offline: the local board still has it */ }
       }
       return S.top(game, mode, true);
     },
@@ -80,7 +80,7 @@
     tableHTML(game, mode, res, n) {
       const b = board(game, mode), f = FMT[b.fmt];
       if (!res || !res.list.length) return '<div class="lb-empty">No scores yet. Be the first!</div>';
-      const row = (r, i) => `<div class="lb-row${isMe(r) ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge) : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b>${f(r.value)}</b></div>`;
+      const row = (r, i) => `<div class="lb-row${isMe(r) ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge, isMe(r) ? undefined : r.pic || '') : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b>${f(r.value)}</b></div>`;
       let h = res.list.slice(0, n || 10).map(row).join('');
       if (res.rank > (n || 10)) { const mine = res.list[res.rank - 1] || res.mine; if (mine) h += '<div class="lb-gap">···</div>' + row(mine, res.rank - 1); }
       return h;
@@ -95,8 +95,40 @@
       const place = res && res.rank ? (res.rank === 1 ? 'YOU ARE #1!' : 'YOU ARE #' + res.rank) : '';
       el.innerHTML = `<div class="lb-head"><span>LEADERBOARD · ${esc(b.name.toUpperCase())}</span><em class="${res && res.rank === 1 ? 'gold' : ''}">${place}</em></div><div class="lb-list">${S.tableHTML(game, mode, res, 5)}</div>`;
     },
-    // the leaderboard window: one game (from a game's menu) or every game (from the hub)
+    // the coins leaderboard: every account by the coins they have now
+    openCoins() {
+      if (document.getElementById('lbModal')) return;
+      const user = myUser();
+      const m = document.createElement('div');
+      m.id = 'lbModal'; m.className = 'pf-modal';
+      m.innerHTML = `<div class="lb-card" role="dialog" aria-label="Leaderboard">
+        <div class="lb-top"><h2>LEADERBOARD</h2><button class="lb-x" title="Close">✕</button></div>
+        <p class="lb-sub"><i class="coin"></i> Most coins. Earn them by playing (every minute counts), the daily bonus and levelling up.</p>
+        <div class="lb-list big"><div class="lb-empty">Loading…</div></div>
+        <div class="lb-foot">${user ? `You're on the board as ${window.Profile ? Profile.avatar(null, 'sm') : ''} <b>${esc(me())}</b>` : 'Guests aren\'t on the board. <button class="ghost-btn small" data-k="signup">MAKE AN ACCOUNT</button>'}</div></div>`;
+      document.body.appendChild(m);
+      const list = m.querySelector('.lb-list');
+      const row = (r, i) => `<div class="lb-row${r.u && r.u === user ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge, r.u === user ? undefined : r.pic || '') : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b class="lb-coins"><i class="coin"></i>${fmtN(r.value)}</b></div>`;
+      (async () => {
+        if (!window.Api || !(await Api.ready)) { list.innerHTML = '<div class="lb-empty">The leaderboard needs the internet. Try again in a moment.</div>'; return; }
+        try {
+          const r = await Api.get('coins', { user, n: 50 });
+          let h = r.list.length ? r.list.map(row).join('') : '<div class="lb-empty">No one on the board yet. Be the first!</div>';
+          if (r.rank > r.list.length && r.mine) h += '<div class="lb-gap">···</div>' + row(r.mine, r.rank - 1);
+          list.innerHTML = h;
+        } catch (e) { list.innerHTML = '<div class="lb-empty">Couldn\'t load the leaderboard. Try again in a moment.</div>'; }
+      })();
+      const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 200); document.removeEventListener('keydown', onKey, true); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+      document.addEventListener('keydown', onKey, true);
+      m.addEventListener('click', (e) => {
+        if (e.target === m || e.target.closest('.lb-x')) { close(); return; }
+        if (e.target.closest('[data-k="signup"]') && window.Player) { close(); setTimeout(() => Player.auth('signup'), 210); }
+      });
+    },
+    // the leaderboard window: one of our own games (from its menu); from anywhere else, the coins board
     open(only) {
+      if (!only) { S.openCoins(); return; }
       if (document.getElementById('lbModal')) return;
       const games = only ? [only] : Object.keys(BOARDS);
       let game = games[0], mode = BOARDS[game].boards[0].mode;

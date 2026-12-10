@@ -95,6 +95,9 @@
     },
   };
 
+  // show the player's panic key in every <kbd class="panic-key"> (docs.js)
+  const keys = () => { if (window.DocsDisguise && DocsDisguise.showKeys) DocsDisguise.showKeys(); };
+
   // ---------- shell: top bar + sidebar ----------
   let game = null;
   function shell() {
@@ -112,7 +115,7 @@
           <button class="tx-ibtn tx-online" id="txOnline" title="Players online now" hidden><i class="live-dot"></i><b>0</b> online</button>
           <button class="tx-ibtn icon" id="txFriends" title="Friends" hidden>${svg(I.friends)}</button>
           <button class="tx-ibtn icon" id="txBoards" title="Leaderboards" hidden>${svg(I.trophy)}</button>
-          <button class="tx-ibtn icon" id="txPanic" title="Hide the screen behind a doc (or press Å)">${svg(I.doc)}</button>
+          <button class="tx-ibtn icon" id="txPanic" title="Hide the screen behind a doc (or press the panic key)">${svg(I.doc)}</button>
           <button class="pl-chip" id="txPlayer" title="Level, coins and frame shop" hidden></button>
           <button class="pf-chip" id="txProfile" title="Your profile" hidden></button>
           <button class="tx-login" id="txLogin" hidden>Log in</button>
@@ -128,7 +131,7 @@
         ${cats}
         <div class="tx-sep"></div>
         <button class="tx-nav" id="txSideBoards" title="Leaderboards">${svg(I.trophy)}<span>Leaderboards</span></button>
-        <div class="tx-side-foot">Press <kbd>Å</kbd> any time to hide the screen behind a doc. Press it again to come back.</div>
+        <div class="tx-side-foot">Press <kbd class="panic-key">O</kbd> any time to hide the screen behind a doc. Press it again to come back.</div>
       </aside>
       <main class="tx-main" id="txMain"></main>`;
     document.body.prepend(root);
@@ -208,7 +211,7 @@
     }
     main.innerHTML = `<div class="tx-feat">${feat.map((g, i) => card(g, i === 0)).join('')}</div>${rows.join('')}<section id="txFeedSec" hidden><div class="tx-h"><h2>Fresh records</h2><span class="sub">New high scores from everyone on Tax Games</span></div><div class="tx-feed" id="txFeed"></div></section>`;
     Ads.mount($('adHome'), 'banner');
-    if (window.Net && Net.onlineCount && window.Api && Api.on) $('txMpSub').textContent = Net.onlineCount + ' online now';
+    if (window.Net && Net.onlineCount && window.Api && Api.on && $('txMpSub')) $('txMpSub').textContent = Net.onlineCount + ' online now';
     if (window.Api) {
       Api.ready.then(async (ok) => {
         if (!ok) return;
@@ -277,7 +280,7 @@
 
   // ---------- game page (game.html?id=...) ----------
   const TIPS = [
-    'Press <kbd>Å</kbd> to hide the game behind a doc. Press it again to come back.',
+    'Press <kbd class="panic-key">O</kbd> to hide the game behind a doc. Press it again to come back.',
     'Send friends your code from the friends menu and play together.',
     'Every game you finish gives XP and coins. Spend coins on avatar frames.',
     'Beat your best to climb the leaderboard.',
@@ -287,7 +290,8 @@
   function gamePage() {
     const q = new URLSearchParams(location.search);
     game = C.get(q.get('id'));
-    if (!game) { location.replace('index.html'); return; }
+    // a GameDistribution game that isn't allowed on this site would only show their "not available here" page
+    if (!game || (game.gd && C.gdBlocked(game.id))) { location.replace('index.html'); return; }
     pushRecent(game.id);
     document.title = game.title + ' - Play free on Tax Games';
     const join = (q.get('join') || '').replace(/[^A-Za-z0-9-]/g, '');
@@ -345,7 +349,7 @@
     // loading screen: the bar follows the frame's load, then a big PLAY button (the click also unlocks sound)
     let pct = 0, loaded = false, done = false, tip = 0;
     const t0 = performance.now(), bar = $('ldBar'), pctEl = $('ldPct');
-    const tipT = setInterval(() => { const el = $('ldTip'); if (!el) return; tip = (tip + 1) % TIPS.length; el.style.opacity = 0; setTimeout(() => { el.innerHTML = TIPS[tip]; el.style.opacity = 1; }, 300); }, 3200);
+    const tipT = setInterval(() => { const el = $('ldTip'); if (!el) return; tip = (tip + 1) % TIPS.length; el.style.opacity = 0; setTimeout(() => { el.innerHTML = TIPS[tip]; keys(); el.style.opacity = 1; }, 300); }, 3200);
     const tick = () => {
       const target = loaded ? 100 : 92;
       pct = Math.min(target, pct + (target - pct) * (loaded ? 0.12 : 0.025) + (loaded ? 0.6 : 0));
@@ -357,13 +361,30 @@
     requestAnimationFrame(tick);
     ifr.addEventListener('load', () => { loaded = true; });
     ifr.src = src;
+    // GameDistribution and ported games have no Tax Games scripts inside, so the page pays for the time
+    // played: 10 coins and 15 XP a minute while the game is on screen (our own games pay when a round ends)
+    let paid = false;
+    function playTime() {
+      if (paid || !window.Player || (game.src && game.src.startsWith('play/'))) return;
+      paid = true;
+      Player.wake();
+      let mins = 0;
+      setInterval(() => {
+        if (document.hidden || !document.hasFocus() || (window.DocsDisguise && DocsDisguise.visible)) return;
+        mins++;
+        Player.award({ xp: 15, coins: 10, game: mins === 1 ? game.id : undefined }); // counts as one game played
+        if (mins % 5 === 0) Player.toast(`<span class="lvl-toast"><b>${mins} MINUTES PLAYED</b> +${mins * 10} coins so far</span>`, 4000);
+      }, 60000);
+    }
     function showPlay() {
       clearInterval(tipT);
-      $('ldIn').innerHTML = `<div class="ld-card" style="--c:${esc(game.color || '#222')};background-image:url('${esc(game.thumb)}')"></div><h2 class="ld-title">${esc(game.title)}</h2><button class="tx-play" id="ldPlay">${svg(I.play)}PLAY NOW</button><div class="ld-small">Press <kbd>Å</kbd> any time to hide the game</div>`;
+      $('ldIn').innerHTML = `<div class="ld-card" style="--c:${esc(game.color || '#222')};background-image:url('${esc(game.thumb)}')"></div><h2 class="ld-title">${esc(game.title)}</h2><button class="tx-play" id="ldPlay">${svg(I.play)}PLAY NOW</button><div class="ld-small">Press <kbd class="panic-key">O</kbd> any time to hide the game</div>`;
+      keys();
       $('ldPlay').addEventListener('click', start);
       $('ldPlay').focus();
     }
     function start() {
+      playTime();
       $('ld').classList.add('out');
       setTimeout(() => { const l = $('ld'); if (l) l.remove(); }, 400);
       ifr.focus();
@@ -410,9 +431,15 @@
 
   // ---------- start ----------
   document.body.classList.add('tx-body');
-  shell();
-  if (PAGE === 'game') gamePage();
-  else { addEventListener('hashchange', route); route(); }
-  if (PAGE === 'home' && window.Player && window.Profile) { const go = () => Player.daily(); if (Profile.name) setTimeout(go, 700); else Profile.onChange(function once() { go(); }); }
   window.Tax = { card, Ads, store, LOGO };
+  const boot = () => {
+    shell();
+    if (PAGE === 'game') gamePage();
+    else { addEventListener('hashchange', route); route(); }
+    keys();
+    if (PAGE === 'home' && window.Player && window.Profile) { const go = () => Player.daily(); if (Profile.name) setTimeout(go, 700); else Profile.onChange(function once() { go(); }); }
+  };
+  // first visit: wait (up to 2.5 s) to hear which GameDistribution games this site may show (catalog.js)
+  if (C.pending) Promise.race([C.ready, new Promise((ok) => setTimeout(ok, 2500))]).then(boot);
+  else boot();
 })();
