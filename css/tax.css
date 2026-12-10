@@ -223,3 +223,5 @@ body.tx-body { background: var(--tx-bg); color: var(--tx-text); font-family: Rub
 .tx-login { height: 42px; padding: 0 20px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #43f5a0, #12b866); color: #04200f; font: 700 14px Rubik, sans-serif; cursor: pointer; box-shadow: 0 6px 18px rgba(34, 214, 124, .3); transition: transform .12s, box-shadow .15s; }
 .tx-login:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(34, 214, 124, .45); }
 .tx-login[hidden] { display: none; }
+.tx-ibtn.off { background: #3a2230; color: #ff8a9a; }
+@media (max-width: 560px) { #gpLike span { display: none; } #gpLike { padding: 0; width: 42px; } }

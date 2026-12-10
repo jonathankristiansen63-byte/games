@@ -18,21 +18,34 @@
   const ctxs = [];
   const AC = window.AudioContext || window.webkitAudioContext;
   if (AC) {
-    const Wrapped = function (opts) { const c = opts ? new AC(opts) : new AC(); ctxs.push(c); return c; };
+    const Wrapped = function (opts) { const c = opts ? new AC(opts) : new AC(); ctxs.push(c); if (quiet()) { try { c.suspend(); } catch (e) {} } return c; };
     Wrapped.prototype = AC.prototype;
     window.AudioContext = Wrapped;
     if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
   }
+  // silent while the doc shows, or while the player muted the game (mute button on the game page)
+  const MKEY = 'tax.mute';
+  let muted = false, hidden = false;
+  try { muted = localStorage.getItem(MKEY) === '1'; } catch (e) {}
+  function quiet() { return muted || hidden; }
+  const apply = () => {
+    const q = quiet();
+    document.querySelectorAll('audio, video').forEach((m) => {
+      if (q) { if (!m.dataset.taxMuted) m.dataset.taxMuted = m.muted ? '1' : '0'; m.muted = true; }
+      else if (m.dataset.taxMuted) { m.muted = m.dataset.taxMuted === '1'; delete m.dataset.taxMuted; }
+    });
+    ctxs.forEach((c) => { try { q ? c.suspend() : c.resume(); } catch (e) {} });
+  };
+  // sounds the game adds later stay quiet too
+  setInterval(() => { if (quiet()) apply(); }, 1000);
+  window.TaxSound = {
+    get muted() { return muted; },
+    set(m) { muted = !!m; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (e) {} apply(); },
+  };
   // the page around the frame calls this when its doc shows or hides
   window.DocsDisguise = {
     visible: false,
-    external(vis) {
-      this.visible = !!vis;
-      document.querySelectorAll('audio, video').forEach((m) => {
-        if (vis) { m.dataset.taxMuted = m.muted ? '1' : '0'; m.muted = true; }
-        else if (m.dataset.taxMuted) { m.muted = m.dataset.taxMuted === '1'; delete m.dataset.taxMuted; }
-      });
-      ctxs.forEach((c) => { try { vis ? c.suspend() : c.resume(); } catch (e) {} });
-    },
+    external(vis) { this.visible = hidden = !!vis; apply(); },
   };
+  if (muted) addEventListener('DOMContentLoaded', apply);
 })();

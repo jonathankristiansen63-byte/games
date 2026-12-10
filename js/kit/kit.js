@@ -402,6 +402,8 @@ window.KIT = (function () {
     fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.15, i * 0.16)); },
   };
   K.Audio = A;
+  // the game page's mute button talks to this (same as pressing M)
+  window.TaxSound = { get muted() { return !A.on; }, set(m) { A.setMuted(!!m); } };
 
   // ---------- shared scenery ----------
   K.geo = {
