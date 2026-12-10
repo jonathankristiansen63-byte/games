@@ -314,7 +314,7 @@
       sl.position.copy(tr.P[0]); sl.position.y = 0.02; sl.rotation.y = tr.H[0]; w.add(sl);
       const gan = new THREE.Group(), pm = K.std(0x22252c, { roughness: 0.5 });
       for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.5, 0.6), pm); p.position.set(s * (tr.w + 1.8), 3.25, 0); gan.add(p); }
-      const bannerTex = K.canvasTex(1024, 128, (c, W, H) => { c.fillStyle = '#ff2e63'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'italic 900 80px Rubik, Arial Black, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FRIMINUTT GP', W / 2, H / 2 + 4); });
+      const bannerTex = K.canvasTex(1024, 128, (c, W, H) => { c.fillStyle = '#ff2e63'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'italic 900 80px Rubik, Arial Black, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('TAX GAMES GP', W / 2, H / 2 + 4); });
       const bm = new THREE.MeshBasicMaterial({ map: bannerTex });
       const ban = new THREE.Mesh(new THREE.BoxGeometry(tr.w * 2 + 4.2, 1.4, 0.4), [pm, pm, pm, pm, bm, bm]); ban.position.y = 6.2; gan.add(ban);
       this.lights = [];
@@ -397,7 +397,7 @@
           const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.15, 0.4), headM); head.position.set(hp.x, 7, hp.z); w.add(head);
           const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); g.scale.set(4, 4, 1); g.position.set(hp.x, 6.9, hp.z); w.add(g);
         }
-        const signs = [['FRIMINUTT', '#ff2ec8'], ['ARCADE', '#2ee8ff'], ['NOODLES', '#ffd23f'], ['KART CITY', '#7dff6a'], ['PIZZA', '#ff6a2b'], ['24/7', '#2ee8ff']];
+        const signs = [['TAX GAMES', '#ff2ec8'], ['ARCADE', '#2ee8ff'], ['NOODLES', '#ffd23f'], ['KART CITY', '#7dff6a'], ['PIZZA', '#ff6a2b'], ['24/7', '#2ee8ff']];
         signs.forEach(([t, c], i) => { const s = neonSign(t, c); const pp = tr.at(tr.L * (i + 0.5) / signs.length, (i % 2 ? 1 : -1) * (tr.wall + 9)); s.position.set(pp.x, 10 + (i % 3) * 3, pp.z); s.rotation.y = tr.heading(tr.L * (i + 0.5) / signs.length) + (i % 2 ? -Math.PI / 2 : Math.PI / 2); w.add(s); });
         this.mtn = K.mountains({ hor: 0x1a1f45, rock: 0x0d1024, snow: false, seed: 2, h: 0.5, dist: 1600 });
         const n = 1500, sp = new Float32Array(n * 3);

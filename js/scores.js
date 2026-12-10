@@ -18,10 +18,15 @@
     plane: { title: 'Paper Plane', boards: [{ mode: 'flight', name: 'Long Flight', fmt: 'pts' }, { mode: 'rush', name: 'Ring Rush', fmt: 'rings' }] },
     golf: { title: 'Mini Golf', boards: [{ mode: 'full', name: 'Full Course', fmt: 'par', lower: true }] },
     wheelie: { title: 'Wheelie Run', boards: [{ mode: 'endless', name: 'Endless Road', fmt: 'pts' }, { mode: 'chal', name: 'Wheelie Challenge', fmt: 'm' }] },
+    wave: { title: 'Neon Wave', boards: [{ mode: 'classic', name: 'Classic', fmt: 'pts' }, { mode: 'hyper', name: 'Hyper', fmt: 'pts' }] },
+    bow: { title: 'Bow Duel', boards: [{ mode: 'tour', name: 'Tournament', fmt: 'pts' }] },
     highway: { title: 'Highway Rush', boards: [{ mode: 'rush', name: 'Rush Hour', fmt: 'pts' }, { mode: 'wrong', name: 'Wrong Way', fmt: 'pts' }, { mode: 'time', name: 'Checkpoint Run', fmt: 'm' }] },
   };
   const board = (game, mode) => (BOARDS[game] ? BOARDS[game].boards.find((b) => b.mode === mode) : null);
   const me = () => (window.Profile && Profile.name) || 'Player';
+  // logged in: your scores are kept under your username, so two people called Alex don't share a row
+  const myUser = () => (window.Player && Player.user) || '';
+  const isMe = (r) => (r.u ? r.u === myUser() : !myUser() && r.name.trim().toLowerCase() === me().trim().toLowerCase());
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const better = (b, x, y) => (b.lower ? x < y : x > y);
   // keep each player's best only, best first
@@ -44,7 +49,7 @@
 
   // ---------- online (Friminutt API + Redis) ----------
   const lvl = () => (window.Player ? Player.level : 0), badge = () => (window.Player ? Player.badge : '');
-  const fromApi = (r) => ({ list: r.list.map((x) => ({ name: x.name, value: x.value, lvl: x.lvl, badge: x.badge })), rank: r.rank, mine: r.mine, total: r.total, where: 'online' });
+  const fromApi = (r) => ({ list: r.list.map((x) => ({ name: x.name, u: x.u || '', value: x.value, lvl: x.lvl, badge: x.badge })), rank: r.rank, mine: r.mine, total: r.total, where: 'online' });
 
   const S = {
     BOARDS, FMT, board,
@@ -57,14 +62,14 @@
       const name = me();
       localAdd(game, mode, name, value);
       if (window.Api && (await Api.ready)) {
-        try { return fromApi(await Api.post('score?n=10', { game, mode, name, value, lower: !!b.lower, lvl: lvl(), badge: badge() })); } catch (e) { /* offline: the local board still has it */ }
+        try { return fromApi(await Api.post('score?n=10', { game, mode, name, value, lower: !!b.lower, lvl: lvl(), badge: badge(), token: (window.Player && Player.token) || '' })); } catch (e) { /* offline: the local board still has it */ }
       }
       return S.top(game, mode, true);
     },
     async top(game, mode, localOnly) {
       const b = board(game, mode);
       if (!localOnly && window.Api && (await Api.ready)) {
-        try { return fromApi(await Api.get('scores', { game, mode, lower: b.lower ? 1 : 0, name: me(), n: 10 })); } catch (e) { /* fall back */ }
+        try { return fromApi(await Api.get('scores', { game, mode, lower: b.lower ? 1 : 0, name: me(), user: myUser(), n: 10 })); } catch (e) { /* fall back */ }
       }
       const list = localTop(game, mode), where = 'local';
       const k = me().trim().toLowerCase(), i = list.findIndex((r) => r.name.trim().toLowerCase() === k);
@@ -75,8 +80,7 @@
     tableHTML(game, mode, res, n) {
       const b = board(game, mode), f = FMT[b.fmt];
       if (!res || !res.list.length) return '<div class="lb-empty">No scores yet. Be the first!</div>';
-      const k = me().trim().toLowerCase();
-      const row = (r, i) => `<div class="lb-row${r.name.trim().toLowerCase() === k ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge) : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b>${f(r.value)}</b></div>`;
+      const row = (r, i) => `<div class="lb-row${isMe(r) ? ' me' : ''}${i < 3 ? ' top' + (i + 1) : ''}"><span class="lb-rank">${i + 1}</span>${window.Profile ? Profile.avatar(r.name, 'sm', r.badge) : ''}<span class="lb-name">${esc(r.name)}${r.lvl ? `<i class="lb-lvl">${r.lvl}</i>` : ''}</span><b>${f(r.value)}</b></div>`;
       let h = res.list.slice(0, n || 10).map(row).join('');
       if (res.rank > (n || 10)) { const mine = res.list[res.rank - 1] || res.mine; if (mine) h += '<div class="lb-gap">···</div>' + row(mine, res.rank - 1); }
       return h;
@@ -102,7 +106,7 @@
         <div class="lb-top"><h2>LEADERBOARDS</h2><button class="lb-x" title="Close">✕</button></div>
         ${games.length > 1 ? `<div class="lb-games">${games.map((g) => `<button data-g="${g}">${BOARDS[g].title}</button>`).join('')}</div>` : ''}
         <div class="lb-modes"></div><div class="lb-list big"></div>
-        <div class="lb-foot">${S.online ? '<i class="live-dot"></i> Live board: everyone who plays Friminutt.' : 'Offline: showing scores from this computer.'} Playing as ${window.Profile ? Profile.avatar(null, 'sm') + ' <b>' + esc(me()) + '</b>' : ''}</div></div>`;
+        <div class="lb-foot">${S.online ? '<i class="live-dot"></i> Live board: everyone who plays Tax Games.' : 'Offline: showing scores from this computer.'} Playing as ${window.Profile ? Profile.avatar(null, 'sm') + ' <b>' + esc(me()) + '</b>' : ''}</div></div>`;
       document.body.appendChild(m);
       const list = m.querySelector('.lb-list'), modes = m.querySelector('.lb-modes');
       const draw = async () => {

@@ -252,7 +252,7 @@ window.KIT = (function () {
     }
     clear() { this.life.fill(0); this.alpha.fill(0); this.points.geometry.attributes.alpha.needsUpdate = true; }
   }
-  const _col = new THREE.Color();
+  const _col = window.THREE ? new THREE.Color() : null; // 2D games load the kit without three.js
   K.Particles = Particles;
 
   // ---------- tracks / skid marks on the ground (several independent lines) ----------
@@ -506,14 +506,14 @@ window.KIT = (function () {
     }
     clear() { for (const [, g] of this.map) this.scene.remove(g.obj); this.map.clear(); }
   };
-  const _sq = new THREE.Quaternion();
+  const _sq = window.THREE ? new THREE.Quaternion() : null;
   K.smoothTo = (obj, p, q, dt, snap, k) => {
     const f = snap ? 1 : 1 - Math.exp(-(k || 14) * dt);
     if (p) { if (snap || obj.position.distanceToSquared(_v3.set(p[0], p[1], p[2])) > 400) obj.position.set(p[0], p[1], p[2]); else obj.position.lerp(_v3.set(p[0], p[1], p[2]), f); }
     if (q) obj.quaternion.slerp(_sq.set(q[0], q[1], q[2], q[3]), f);
   };
-  const _v3 = new THREE.Vector3();
-  // where I stand in my party (sorted by friend code, so every screen agrees): spread players out at the start
+  const _v3 = window.THREE ? new THREE.Vector3() : null;
+  // where I stand in my party (sorted by player id, so every screen agrees): spread players out at the start
   K.partySlot = () => { if (!window.Net || !Net.inParty()) return { i: 0, n: 1, off: 0 }; const c = Net.players().map((p) => p.code).sort(), i = c.indexOf(Net.code); return { i, n: c.length, off: i - (c.length - 1) / 2 }; };
   K.r3 = (v) => [Math.round(v.x * 100) / 100, Math.round(v.y * 100) / 100, Math.round(v.z * 100) / 100];
   K.rq = (q) => [Math.round(q.x * 1000) / 1000, Math.round(q.y * 1000) / 1000, Math.round(q.z * 1000) / 1000, Math.round(q.w * 1000) / 1000];
@@ -550,7 +550,7 @@ window.KIT = (function () {
       <div class="k-flash" id="kFlash"></div>
       <div class="k-ov k-menu" id="kMenu">
         <div class="k-menu-panel">
-          <div class="k-menu-top"><a class="back-btn" href="${HUB}" title="All games">${ICON_BACK}</a><span class="k-tag">${cfg.tag || ''}</span><button class="pf-chip" data-k="profile" id="kProfile" title="Change your name"></button></div>
+          <div class="k-menu-top"><a class="back-btn" href="${HUB}" target="_top" title="All games">${ICON_BACK}</a><span class="k-tag">${cfg.tag || ''}</span><button class="pf-chip" data-k="profile" id="kProfile" title="Change your name"></button></div>
           <h1 class="k-title">${cfg.title}</h1>
           <p class="k-blurb">${cfg.blurb || ''}</p>
           ${optHTML}
@@ -572,7 +572,7 @@ window.KIT = (function () {
         <button class="menu-btn" data-k="restart">RESTART</button>
         <button class="menu-btn" data-k="menu">${cfg.menuLabel || 'CHANGE MODE'}</button>
         <button class="menu-btn" data-k="controls">CONTROLS</button>
-        <a class="menu-btn" href="${HUB}">QUIT TO GAMES</a>
+        <a class="menu-btn" href="${HUB}" target="_top">QUIT TO GAMES</a>
       </div></div>
       <div class="k-ov k-dim" id="kResults" hidden><div class="panel">
         <div class="res-kicker" id="kResKick"></div>
@@ -621,12 +621,12 @@ window.KIT = (function () {
     };
     app.restart = () => {
       if (!app.mode) return;
-      if (guest()) { Net.toast('<span>The host starts the next round.</span>'); return; }
-      if (inParty()) { app.startParty(app.mode); return; } app.show(null); $('kFeed').innerHTML = ''; app.keys = {}; game.start(app.mode, app.opts); app.state = 'play'; app.playT = 0; acc = 0; K.Audio.resume(); };
+      if (guest() && !cfg.dropIn) { Net.toast('<span>The host starts the next round.</span>'); return; }
+      if (inParty() && !cfg.dropIn) { app.startParty(app.mode); return; } app.show(null); $('kFeed').innerHTML = ''; app.keys = {}; game.start(app.mode, app.opts); app.state = 'play'; app.playT = 0; acc = 0; K.Audio.resume(); };
     app.pause = () => { if (app.state !== 'play') return; app.state = 'paused'; app.keys = {}; K.Audio.pause(); app.show('pause'); if (game.paused) game.paused(true); };
     app.resume = () => { if (app.state !== 'paused') return; app.show(null); app.state = 'play'; app.keys = {}; last = performance.now(); acc = 0; K.Audio.resume(); if (game.paused) game.paused(false); };
     app.toMenu = () => {
-      if (inParty() && Net.isHost() && app.state !== 'menu') Net.send({ t: 'menu' });
+      if (inParty() && Net.isHost() && app.state !== 'menu' && !cfg.dropIn) Net.send({ t: 'menu' });
       app.state = 'menu'; app.keys = {};
       $('kHud').hidden = true; app.cross(false);
       if (game.leave) game.leave();
@@ -799,6 +799,7 @@ window.KIT = (function () {
     const partyRes = new Map();
     const shared = (o) => { const out = {}; for (const k of cfg.shared || []) if (o[k] != null) out[k] = o[k]; return out; };
     app.startParty = (mode) => {
+      if (guest() && cfg.dropIn) { app.start(mode); return; }
       if (guest()) { Net.toast('<span>The host picks the mode. Hang tight!</span>'); return; }
       app.netSeed = inParty() ? 1 + Math.floor(Math.random() * 1e6) : 0;
       partyRes.clear();
@@ -874,7 +875,7 @@ window.KIT = (function () {
       });
       Net.on('ev', (m, from) => { if (game.netEvent) game.netEvent(m, from); });
       Net.on('res', (m, from) => { const pl = Net.party && Net.party.players.get(from); partyRes.set(from, { name: pl ? pl.name : '?', v: m.v, txt: m.txt }); drawPartyRes(); });
-      Net.on('joined', () => { if (app.state === 'play' && Net.isHost()) Net.toast('<span>Your friend will join the next round.</span>'); });
+      Net.on('joined', () => { if (app.state === 'play' && Net.isHost() && !cfg.dropIn) Net.toast('<span>Your friend will join the next round.</span>'); });
       drawParty();
     }
     K.current = app;

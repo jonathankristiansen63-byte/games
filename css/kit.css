@@ -180,3 +180,20 @@ a.menu-btn { text-decoration: none; display: block; }
 .hw-nitro.on > i { background: linear-gradient(90deg, #9a6bff, #5ad8ff, #fff); animation: hwPulse .25s infinite alternate; }
 @keyframes hwPulse { to { filter: brightness(1.4); } }
 @media (max-width: 700px) { .hw-nitro { width: 180px; } .hw-combo b { font-size: 20px; } }
+
+/* ===== 2D arcade games (Neon Wave, Bow Duel, Pool, Grass Tycoon, board games) ===== */
+.wv-sub { font-size: 13px; font-weight: 700; letter-spacing: .12em; opacity: .85; margin-top: 6px; font-style: normal; }
+.wv-prog { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(360px, 38vw); height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.wv-prog i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #22d67c, #ffd75a); transition: width .25s; }
+.wv-prog i.done { background: #ffd75a; box-shadow: 0 0 12px #ffd75a; }
+.bw-top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; gap: 18px; font-style: normal; }
+.bw-plate { width: min(260px, 30vw); }
+.bw-plate b { display: block; font-size: 15px; font-weight: 900; font-style: italic; letter-spacing: .04em; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bw-plate.foe { text-align: right; }
+.bw-hp { height: 12px; border-radius: 6px; background: rgba(0, 0, 0, .4); overflow: hidden; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .15); }
+.bw-hp i { display: block; height: 100%; width: 100%; border-radius: 6px; background: linear-gradient(90deg, #22d67c, #9dff6b); transition: width .3s; }
+.bw-plate.foe .bw-hp i { margin-left: auto; background: linear-gradient(90deg, #ff9f1c, #ff4d6d); }
+.bw-mid { text-align: center; min-width: 110px; }
+.bw-wind { margin-top: 5px; font-size: 12px; font-weight: 800; letter-spacing: .14em; padding: 3px 10px; border-radius: 999px; background: rgba(5, 13, 29, .5); display: inline-block; white-space: nowrap; }
+.bw-pips { display: flex; gap: 5px; margin-top: 6px; } .bw-plate.foe .bw-pips { justify-content: flex-end; }
+.bw-pips i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, .25); } .bw-pips i.on { background: #ffd75a; box-shadow: 0 0 8px #ffd75a; }

@@ -12,6 +12,8 @@ function redisStore(url) {
     kind: 'redis',
     async get(k) { return (await c()).get(k); },
     async set(k, v, ttl) { return (await c()).set(k, v, ttl ? { EX: ttl } : undefined); },
+    // set only if missing: true when it was set
+    async setnx(k, v) { return (await (await c()).set(k, v, { NX: true })) === 'OK'; },
     async del(k) { return (await c()).del(k); },
     async mget(keys) { return keys.length ? (await c()).mGet(keys) : []; },
     async expire(k, ttl) { return (await c()).expire(k, ttl); },
@@ -43,6 +45,7 @@ function memoryStore() {
     kind: 'memory',
     async get(k) { return alive(k) && kv.has(k) ? kv.get(k) : null; },
     async set(k, v, ttl) { kv.set(k, String(v)); if (ttl) exp.set(k, Date.now() + ttl * 1000); else exp.delete(k); return 'OK'; },
+    async setnx(k, v) { if (alive(k) && kv.has(k)) return false; kv.set(k, String(v)); return true; },
     async del(k) { kv.delete(k); zs.delete(k); ls.delete(k); exp.delete(k); return 1; },
     async mget(keys) { return keys.map((k) => (alive(k) && kv.has(k) ? kv.get(k) : null)); },
     async expire(k, ttl) { exp.set(k, Date.now() + ttl * 1000); return 1; },

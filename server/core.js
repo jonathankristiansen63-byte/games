@@ -1,4 +1,4 @@
-// Friminutt API: leaderboards, who's online, friend invites, open parties ("quick play") and synced accounts.
+// Friminutt API: leaderboards, who's online, friend invites, open parties ("quick play") and accounts.
 // One handler for every route, used by api/index.js on Vercel and by server/dev.js locally.
 'use strict';
 const crypto = require('crypto');
@@ -7,15 +7,20 @@ const store = require('./store');
 const PRES_TTL = 45;              // seconds a heartbeat keeps you "online"
 const LOBBY_TTL = 25;
 const SLUG = /^[a-z0-9_-]{1,24}$/;
-const CODE = /^[A-Z0-9]{8}$/;
+// who someone is online: a username ("jonathan", "cool_kid9") or a guest id ("g_k3m8x2pq")
+const ID = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+const isId = (v) => typeof v === 'string' && v.length >= 3 && v.length <= 16 && ID.test(v);
+const isGuest = (v) => isId(v) && v.startsWith('g_');
+const isUser = (v) => isId(v) && !v.startsWith('g_');
+const RESERVED = new Set(['admin', 'administrator', 'mod', 'moderator', 'taxgames', 'tax_games', 'support', 'staff', 'owner', 'system', 'null', 'undefined', 'guest', 'player']);
+const SESS_TTL = 60 * 86400;      // logged in for 60 days
 const slug = (v) => (typeof v === 'string' && SLUG.test(v) ? v : '');
 const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const cleanBadge = (s) => String(s || '').replace(/[^a-z0-9_-]/g, '').slice(0, 16);
 const num = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
 const json = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
-const rid = (n, alpha) => Array.from(crypto.randomBytes(n), (b) => alpha[b % alpha.length]).join('');
-const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(String(pw), salt, 32, (e, k) => (e ? no(e) : ok(k.toString('hex')))));
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const bad = (msg) => { throw new HttpError(400, msg); };
@@ -25,19 +30,20 @@ async function limit(db, ip, what, max, secs) {
   if (n > max) throw new HttpError(429, 'slow down');
 }
 
-async function topList(db, game, mode, lower, n, name) {
+// a leaderboard member: "@username" for accounts, the lowercased name for guests
+async function topList(db, game, mode, lower, n, name, member) {
   const key = `lb:${game}:${mode}`;
   const rows = await db.ztop(key, n);
   const who = await db.mget(rows.map((r) => 'who:' + r.value));
   const list = rows.map((r, i) => {
     const w = json(who[i]) || {};
-    return { name: w.name || r.value, value: lower ? -r.score : r.score, lvl: w.lvl || 0, badge: w.badge || '' };
+    return { name: w.name || r.value, u: r.value[0] === '@' ? r.value.slice(1) : '', value: lower ? -r.score : r.score, lvl: w.lvl || 0, badge: w.badge || '' };
   });
   let rank = 0, mine = null;
-  if (name) {
-    const m = name.toLowerCase();
+  if (name || member) {
+    const m = member || name.toLowerCase();
     const r = await db.zrevrank(key, m);
-    if (r != null) { rank = r + 1; if (rank > n) { const s = await db.zscore(key, m); mine = { name, value: lower ? -s : s }; } }
+    if (r != null) { rank = r + 1; if (rank > n) { const s = await db.zscore(key, m); mine = { name, u: m[0] === '@' ? m.slice(1) : '', value: lower ? -s : s }; } }
   }
   return { list, rank, mine, total: await db.zcard(key) };
 }
@@ -53,11 +59,12 @@ const routes = {
     if (!name) bad('no name');
     const value = Number(b.value);
     if (!Number.isFinite(value) || Math.abs(value) > 1e15) bad('bad value');
-    const lower = !!b.lower, m = name.toLowerCase(), key = `lb:${game}:${mode}`;
+    const u = await sessUser(db, b.token);
+    const lower = !!b.lower, m = u ? '@' + u : name.toLowerCase(), key = `lb:${game}:${mode}`;
     const prev = await db.zscore(key, m);
     await db.zaddMax(key, lower ? -value : value, m);
     await db.set('who:' + m, JSON.stringify({ name, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge) }));
-    const res = await topList(db, game, mode, lower, num(q.n, 1, 50, 10), name);
+    const res = await topList(db, game, mode, lower, num(q.n, 1, 50, 10), name, m);
     const improved = prev == null || (lower ? -value : value) > prev;
     if (improved && res.rank && res.rank <= 10) {
       await db.lpush('feed', JSON.stringify({ name, game, mode, value, rank: res.rank, lvl: num(b.lvl, 0, 999, 0), t: Date.now() }));
@@ -68,7 +75,8 @@ const routes = {
   async scores(db, q) {
     const game = String(q.game || ''), mode = String(q.mode || '');
     if (!SLUG.test(game) || !SLUG.test(mode)) bad('bad board');
-    return topList(db, game, mode, q.lower === '1' || q.lower === 'true', num(q.n, 1, 50, 10), cleanName(q.name));
+    const u = String(q.user || '').toLowerCase();
+    return topList(db, game, mode, q.lower === '1' || q.lower === 'true', num(q.n, 1, 50, 10), cleanName(q.name), isUser(u) ? '@' + u : '');
   },
   async feed(db) { return { feed: (await db.lrange('feed', 0, 19)).map(json).filter(Boolean) }; },
 
@@ -76,8 +84,7 @@ const routes = {
   // every open page sends one of these about every 20 seconds
   async hb(db, q, b, ip) {
     await limit(db, ip, 'hb', 30, 60);
-    const code = String(b.code || '');
-    if (!CODE.test(code)) bad('bad code');
+    const code = await ident(db, b);
     const now = Date.now(), name = cleanName(b.name) || 'Player', page = slug(b.page) || 'hub';
     const me = { code, name, page, lvl: num(b.lvl, 0, 999, 0), badge: cleanBadge(b.badge), party: null, t: now };
     // an open party: others can find it with quick play
@@ -94,7 +101,7 @@ const routes = {
     await db.zadd('online', now, code);
     if (Math.random() < 0.2) await db.zremrangebyscore('online', '-inf', now - PRES_TTL * 1000);
     // friends' status
-    const fr = Array.isArray(b.friends) ? b.friends.map(String).filter((c) => CODE.test(c)).slice(0, 60) : [];
+    const fr = Array.isArray(b.friends) ? b.friends.map(String).filter(isUser).slice(0, 100) : [];
     const fs = await db.mget(fr.map((c) => 'pres:' + c));
     const friends = {};
     fr.forEach((c, i) => { const f = json(fs[i]); friends[c] = f ? { name: f.name, page: f.page, lvl: f.lvl, party: f.party } : null; });
@@ -113,9 +120,13 @@ const routes = {
   // a message to another player's inbox: an invite, or "I added you"
   async send(db, q, b, ip) {
     await limit(db, ip, 'send', 20, 60);
-    const to = String(b.to || ''), from = String(b.from || '');
-    if (!CODE.test(to) || !CODE.test(from)) bad('bad code');
+    const from = await ident(db, b), to = String(b.to || '').toLowerCase().replace(/^@/, '');
+    if (!isId(to) || to === from) bad('bad player');
     const kind = ['invite', 'friend', 'declined'].includes(b.kind) ? b.kind : bad('bad kind');
+    if (kind === 'friend') {
+      if (isGuest(from)) throw new HttpError(401, 'Log in to add friends');
+      if (!isUser(to) || !(await db.get('user:' + to))) throw new HttpError(404, 'Nobody has that username');
+    }
     const msg = { kind, from, name: cleanName(b.name) || 'Player', game: slug(b.game), t: Date.now() };
     await db.lpush('inbox:' + to, JSON.stringify(msg));
     await db.ltrim('inbox:' + to, 0, 19);
@@ -132,34 +143,84 @@ const routes = {
     return { lobbies: ls.sort((a, b) => b.size - a.size) };
   },
 
-  // ---------- accounts: progress that follows you to other computers ----------
-  async 'account/create'(db, q, b, ip) {
-    await limit(db, ip, 'acct', 5, 3600);
-    const id = rid(8, ALPHA), secret = rid(12, ALPHA);
-    await db.set('acct:' + id, JSON.stringify({ h: sha(secret), data: b.data && typeof b.data === 'object' ? b.data : {}, t: Date.now() }));
-    return { id, secret, t: Date.now() };
+  // ---------- accounts: username + name + password; progress follows you to any computer ----------
+  // username = how friends add you (unique, lowercase). name = what shows on your avatar, the boards and the doc.
+  async 'auth/check'(db, q, b, ip) {
+    await limit(db, ip, 'check', 60, 60);
+    const u = String(q.u || '').toLowerCase();
+    return { ok: isUser(u) && !RESERVED.has(u), free: isUser(u) && !RESERVED.has(u) && !(await db.get('user:' + u)) };
   },
-  async 'account/load'(db, q, b, ip) {
-    await limit(db, ip, 'login', 30, 600);
-    const a = await auth(db, b);
-    return { data: a.data, t: a.t };
+  async 'auth/signup'(db, q, b, ip) {
+    await limit(db, ip, 'signup', 8, 3600);
+    const u = String(b.username || '').trim().toLowerCase().replace(/^@/, '');
+    if (!isUser(u)) bad('Usernames are 3 to 16 letters or numbers (an _ in the middle is fine)');
+    if (RESERVED.has(u)) throw new HttpError(409, 'That username is taken');
+    const name = cleanName(b.name) || bad('Pick a name');
+    const pw = String(b.password || '');
+    if (pw.length < 6) bad('Your password needs at least 6 characters');
+    if (pw.length > 200) bad('That password is too long');
+    const salt = crypto.randomBytes(16).toString('hex');
+    const now = Date.now();
+    const rec = { u, name, salt, h: await scrypt(pw, salt), data: obj(b.data), t: now, ct: now };
+    if (JSON.stringify(rec.data).length > 96000) rec.data = {};
+    if (!(await db.setnx('user:' + u, JSON.stringify(rec)))) throw new HttpError(409, 'That username is taken');
+    return session(db, rec);
+  },
+  async 'auth/login'(db, q, b, ip) {
+    await limit(db, ip, 'login', 20, 600);
+    const u = String(b.username || '').trim().toLowerCase().replace(/^@/, '');
+    const wrong = new HttpError(401, 'Wrong username or password');
+    if (!isUser(u)) throw wrong;
+    await limit(db, u, 'loginu', 12, 600);
+    const rec = json(await db.get('user:' + u));
+    if (!rec) throw wrong;
+    const h = Buffer.from(await scrypt(String(b.password || ''), rec.salt), 'hex');
+    if (!crypto.timingSafeEqual(h, Buffer.from(rec.h, 'hex'))) throw wrong;
+    return session(db, rec);
+  },
+  async 'auth/me'(db, q, b, ip) {
+    await limit(db, ip, 'me', 60, 60);
+    const rec = await account(db, b.token);
+    await db.expire('sess:' + b.token, SESS_TTL);
+    return { username: rec.u, name: rec.name, data: rec.data, t: rec.t };
+  },
+  async 'auth/logout'(db, q, b) {
+    if (typeof b.token === 'string' && b.token.length < 80) await db.del('sess:' + b.token);
+    return { ok: true };
   },
   async 'account/save'(db, q, b, ip) {
     await limit(db, ip, 'save', 30, 60);
-    const a = await auth(db, b);
-    const data = b.data && typeof b.data === 'object' ? b.data : bad('no data');
+    const rec = await account(db, b.token);
+    const data = obj(b.data);
     if (JSON.stringify(data).length > 96000) bad('too big');
-    a.data = data; a.t = Date.now();
-    await db.set('acct:' + String(b.id).toUpperCase(), JSON.stringify(a));
-    return { ok: true, t: a.t };
+    rec.data = data; rec.t = Date.now();
+    const name = cleanName(b.name);
+    if (name) rec.name = name;
+    await db.set('user:' + rec.u, JSON.stringify(rec));
+    return { ok: true, t: rec.t, name: rec.name };
   },
 };
-async function auth(db, b) {
-  const id = String(b.id || '').toUpperCase(), secret = String(b.secret || '').toUpperCase();
-  if (!CODE.test(id) || !/^[A-Z0-9]{12}$/.test(secret)) throw new HttpError(401, 'bad login');
-  const a = json(await db.get('acct:' + id));
-  if (!a || a.h !== sha(secret)) throw new HttpError(401, 'bad login');
-  return a;
+async function session(db, rec) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  await db.set('sess:' + token, rec.u, SESS_TTL);
+  return { token, username: rec.u, name: rec.name, data: rec.data, t: rec.t };
+}
+async function sessUser(db, token) {
+  if (typeof token !== 'string' || !token || token.length > 80) return null;
+  return db.get('sess:' + token);
+}
+async function account(db, token) {
+  const u = await sessUser(db, token);
+  const rec = u && json(await db.get('user:' + u));
+  if (!rec) throw new HttpError(401, 'Log in again');
+  return rec;
+}
+// the player behind a request: a guest id as is, a username only with that account's login
+async function ident(db, b) {
+  const id = String(b.id || '').toLowerCase();
+  if (isGuest(id)) return id;
+  if (isUser(id) && (await sessUser(db, b.token)) === id) return id;
+  throw new HttpError(401, 'Log in again');
 }
 
 const HEADERS = {

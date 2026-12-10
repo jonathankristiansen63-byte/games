@@ -276,9 +276,14 @@
   const fav = document.getElementById('favicon');
   const orig = { title: document.title, icon: fav.getAttribute('href') };
   const listeners = [];
+  // inside the game frame on the Tax Games game page, the doc covers the whole tab: that page shows it
+  const host = () => { try { const p = window.parent; return p !== window && p.TAX_HOST && p.DocsDisguise ? p.DocsDisguise : null; } catch (e) { return null; } };
   const api = {
     visible: false,
+    // the page around the frame tells this game when its doc shows or hides (the game pauses and mutes)
+    external(vis) { this.visible = !!vis; listeners.forEach((f) => f(this.visible)); },
     show() {
+      const h = host(); if (h) { h.show(); return; }
       if (this.visible) return;
       this.visible = true;
       orig.title = document.title;
@@ -300,7 +305,7 @@
       if (document.activeElement) document.activeElement.blur();
       listeners.forEach((f) => f(false));
     },
-    toggle() { this.visible ? this.hide() : this.show(); },
+    toggle() { const h = host(); if (h) { h.toggle(); return; } this.visible ? this.hide() : this.show(); },
     onChange(f) { listeners.push(f); },
   };
   window.DocsDisguise = api;

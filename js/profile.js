@@ -1,5 +1,5 @@
 // Friminutt profile: the player's name (saved in this browser) and a letter avatar, like a docs account picture.
-// "Jonathan" becomes a coloured circle with a J. Asks for the name the first time the site is opened.
+// "Jonathan" becomes a coloured circle with a J. The first visit opens the welcome window (log in, sign up or guest).
 (function () {
   'use strict';
   const KEY = 'friminutt.name';
@@ -72,6 +72,9 @@
   };
   window.Profile = P;
   // first visit: ask once the page is ready
-  const askIfNew = () => { if (!name) P.ask(); };
+  // (the welcome window offers sign up, log in, or a guest name: player.js)
+  const askIfNew = () => { if (!name && !window.TAX_PASSIVE) { if (window.Player && Player.auth) Player.auth('signup', true); else P.ask(); } };
+  // the name changed in another tab, or in the game frame on the Tax Games game page
+  addEventListener('storage', (e) => { if (e.key === KEY) { const n = e.newValue || ''; if (n && n !== name) { name = n; listeners.forEach((f) => f(n)); } } });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', askIfNew); else setTimeout(askIfNew, 0);
 })();

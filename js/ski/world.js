@@ -20,7 +20,7 @@ window.SKI = window.SKI || {};
     const img = new Image();
     img.onload = () => { S.TEX[n] = img; res(); };
     img.onerror = () => res();
-    img.src = 'textures/' + n + '.png';
+    img.src = (location.pathname.includes('/play/') ? '../' : '') + 'textures/' + n + '.png';
   })));
   S.tex = (name, rx, ry) => {
     const img = S.TEX[name];

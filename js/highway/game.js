@@ -29,7 +29,7 @@
   const TRAFFIC = [['sedan', 26], ['hatch', 18], ['taxi', 6], ['van', 10], ['truck', 8], ['bus', 4], ['sports', 5], ['muscle', 4], ['moto', 5]];
   const TW = TRAFFIC.reduce((a, t) => a + t[1], 0);
   const TCOL = [0xf2f2f2, 0x1b1d22, 0xb8bec6, 0x6a7078, 0x1f3f7a, 0xc8202a, 0x2a6fd0, 0x2a7a4a, 0xe8c040, 0x8a2a2a, 0xffffff, 0x2a2d34, 0xd8d0c0];
-  const SIGNS = [['FRIMINUTT', '↑  NEXT EXIT'], ['DOWNTOWN', 'EXIT 7  ↗'], ['BEACH', '12 km  ↑'], ['AIRPORT', 'EXIT 9  ↗'], ['HARBOUR BRIDGE', '↑'], ['NORTH', 'E18  ↑']];
+  const SIGNS = [['TAX GAMES', '↑  NEXT EXIT'], ['DOWNTOWN', 'EXIT 7  ↗'], ['BEACH', '12 km  ↑'], ['AIRPORT', 'EXIT 9  ↗'], ['HARBOUR BRIDGE', '↑'], ['NORTH', 'E18  ↑']];
 
   // ---------- textures + geometry helpers ----------
   let seed = 1;

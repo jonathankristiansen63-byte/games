@@ -75,7 +75,7 @@ W is the throttle and lifts the front wheel, S is the rear brake that brings it 
 
 Every game except Peak Rush has **PLAY WITH FRIENDS** in its menu (and **FRIENDS** on the hub). Nothing to set up:
 
-- Everyone gets a friend code like `K7QX-M2PA`. Add a friend by typing theirs; when they're online it adds you back.
+- Make an account (name + **@username** + password). Add a friend by typing their username; it adds you back. Guests can play and Quick Play, but need an account for friends.
 - Invite a friend from the hub or a game menu. They get a pop-up and land in your game with one click (or share the `?join=CODE` link).
 - The host picks the mode and everyone starts together on the same map. Friends show up as ghosts with name tags, a live scoreboard runs during the run, and the results show who won.
 - In Kart Racing everyone races in the same race against the same AI karts.
@@ -84,7 +84,7 @@ It connects browsers directly (WebRTC through the free PeerJS broker), so there'
 
 ## Names and leaderboards
 
-The first time someone opens the site it asks for their name, and shows it as a letter avatar (Jonathan → **J**), also on the fake doc's account picture. Click the avatar to change it. Every game posts finished runs to a leaderboard under that name: see them on the results screen, from **LEADERBOARD** in each game's menu, or from **LEADERBOARDS** on the hub.
+The first time someone opens the site it offers **Sign up / Log in / play as a guest**. Your **name** is what people see; your **@username** is how friends add you. It shows the name as a letter avatar (Jonathan → **J**), also on the fake doc's account picture. Click the avatar to change it. Every game posts finished runs to a leaderboard under that name: see them on the results screen, from **LEADERBOARD** in each game's menu, or from **LEADERBOARDS** on the hub.
 
 Out of the box the boards are saved in the browser, so everyone playing on the same computer competes.
 

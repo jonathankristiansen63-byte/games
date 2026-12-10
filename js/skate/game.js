@@ -332,7 +332,7 @@
         this.mtn = K.mountains({ hor: 0xffa36c, rock: 0x8a4a3a, snow: false, seed: 5, h: 0.5, dist: 1400 }); w.add(this.mtn);
       }
       // graffiti panels on the walls
-      const tags = ['SKATE', 'FRIMINUTT', 'OLLIE', 'KICKFLIP', 'GRIND', 'RAD'];
+      const tags = ['SKATE', 'TAX GAMES', 'OLLIE', 'KICKFLIP', 'GRIND', 'RAD'];
       const colors = ['#ff2e63', '#1fb6ff', '#ffd23f', '#2bd97c', '#9b5cff', '#ff8a1a'];
       tags.forEach((t, i) => {
         const tex = K.canvasTex(512, 128, (c, W, Hh) => { c.clearRect(0, 0, W, Hh); c.font = 'italic 900 92px Rubik, Arial Black, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 14; c.strokeStyle = '#1b1f2a'; c.strokeText(t, W / 2, Hh / 2); c.fillStyle = colors[i]; c.fillText(t, W / 2, Hh / 2); });

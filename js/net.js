@@ -1,4 +1,4 @@
-// Friminutt multiplayer: friend codes, who's online, invites and parties, peer to peer over WebRTC (PeerJS).
+// Friminutt multiplayer: friends by username, who's online, invites and parties, peer to peer over WebRTC (PeerJS).
 // Game traffic goes browser to browser (WebRTC through the free PeerJS broker). A party is the host's browser plus up to 7 guests.
 // When the Friminutt API is up (js/api.js + Redis) it also carries presence, the online count, friend status,
 // invites and open parties for Quick Play, so those work even when a direct connection can't be made.
@@ -6,20 +6,32 @@
   'use strict';
   const PREFIX = 'frim1-';
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const GAMES = { sled: 'Sled Rush', hockey: 'Ice Shootout', snowball: 'Snowball Fight', kart: 'Kart Racing', skate: 'Skate Park', plane: 'Paper Plane', golf: 'Mini Golf', wheelie: 'Wheelie Run', highway: 'Highway Rush' };
+  const GAMES = { sled: 'Sled Rush', hockey: 'Ice Shootout', snowball: 'Snowball Fight', kart: 'Kart Racing', skate: 'Skate Park', plane: 'Paper Plane', golf: 'Mini Golf', wheelie: 'Wheelie Run', highway: 'Highway Rush', wave: 'Neon Wave', bow: 'Bow Duel' };
   const MAX_PARTY = 8;
   const store = {
     get(k, d) { try { const v = localStorage.getItem('friminutt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('friminutt.' + k, JSON.stringify(v)); } catch (e) {} },
   };
-  let code = store.get('code', null);
-  if (!code || !/^[A-Z0-9]{8}$/.test(code)) { code = Array.from({ length: 8 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join(''); store.set('code', code); }
-  const pretty = (c) => c.slice(0, 4) + '-' + c.slice(4);
-  const clean = (s) => { const c = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return Array.from(c).every((ch) => ALPHA.includes(ch)) ? c : ''; };
-  const idOf = (c) => PREFIX + c.toLowerCase();
-  const codeOf = (id) => String(id).slice(PREFIX.length).toUpperCase();
+  // who we are online: the account's username, or a guest id ("g_k3m8x2pq") that can play but can't have friends
+  const ID = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
+  const isId = (c) => typeof c === 'string' && c.length >= 3 && c.length <= 16 && ID.test(c);
+  const user = window.Player && Player.user;
+  let code = user;
+  if (!code) {
+    code = store.get('guest', null);
+    if (!isId(code) || !code.startsWith('g_')) { code = 'g_' + Array.from({ length: 8 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('').toLowerCase(); store.set('guest', code); }
+  }
+  const pretty = (c) => (c.startsWith('g_') ? 'Guest' : '@' + c);
+  const clean = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
+  const idOf = (c) => PREFIX + c;
+  const codeOf = (id) => String(id).slice(PREFIX.length);
   const page = (() => { const m = location.pathname.match(/play\/(\w+)\.html/); return m ? m[1] : 'hub'; })();
   const base = page === 'hub' ? '' : '../';
+  // open a game (and join a party) through the Tax Games game page, in the whole tab even from inside the game frame
+  const go = (game, join) => {
+    const to = new URL(base + 'game.html?id=' + encodeURIComponent(game) + (join ? '&join=' + encodeURIComponent(join) : ''), location.href).href;
+    try { window.top.location.href = to; } catch (e) { location.href = to; }
+  };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const myName = () => (window.Profile && Profile.name) || 'Player';
   const myColor = () => (window.Profile ? Profile.color() : '#1a73e8');
@@ -27,9 +39,10 @@
 
   const N = {
     GAMES, code, pretty: pretty(code), page, ready: false, failed: false, peer: null, tempId: false,
-    friends: store.get('friends', []) || [],
-    online: new Map(),   // friend code -> { conn, name, color, page, last }   (direct links)
-    remote: {},          // friend code -> { name, page, lvl, party } from the server, or null when offline
+    user,
+    friends: (store.get('friends', []) || []).filter((f) => f && isId(f.code) && !f.code.startsWith('g_')),
+    online: new Map(),   // friend's username -> { conn, name, color, page, last }   (direct links)
+    remote: {},          // friend's username -> { name, page, lvl, party } from the server, or null when offline
     onlineCount: 0, openParty: false,
     party: null,         // { host, hostCode, players: Map(code -> {name, color, host, conn}) }
     handlers: {},
@@ -84,14 +97,20 @@
 
   // ---------- friends + presence ----------
   function saveFriends() { store.set('friends', N.friends); N.emit('friends'); }
-  N.addFriend = (input) => {
+  // add by username: the server checks the account exists, then tells them. Resolves to '' or an error to show
+  N.addFriend = async (input) => {
     const c = clean(input);
-    if (c.length !== 8 || c === code) return false;
-    if (!N.isFriend(c)) { N.friends.push({ code: c, name: '' }); saveFriends(); }
+    if (!user) return 'Log in to add friends.';
+    if (!isId(c) || c.startsWith('g_')) return 'Type their username, like @jonathan.';
+    if (c === code) return 'That\'s you!';
+    if (N.isFriend(c)) return 'You\'re already friends.';
+    if (!window.Api || !(await Api.ready)) return 'Can\'t reach Tax Games right now.';
+    try { await Api.post('send', auth({ to: c, kind: 'friend', name: myName() })); }
+    catch (e) { return e.status === 404 ? 'Nobody has the username @' + c + '.' : e.message || 'That didn\'t work. Try again.'; }
+    N.friends.push({ code: c, name: '' }); saveFriends();
     link(c);
-    post('send', { to: c, from: code, kind: 'friend', name: myName() });
     hbSoon();
-    return true;
+    return '';
   };
   N.removeFriend = (c) => { N.friends = N.friends.filter((f) => f.code !== c); const o = N.online.get(c); if (o) { try { o.conn.close(); } catch (e) {} N.online.delete(c); } saveFriends(); };
   function link(c) {
@@ -117,13 +136,12 @@
       o.name = String(m.name || '').slice(0, 16); o.color = m.color; o.page = m.page;
       const f = N.friends.find((x) => x.code === c);
       if (f) { if (f.name !== o.name) { f.name = o.name; saveFriends(); } }
-      else { N.friends.push({ code: c, name: o.name }); saveFriends(); toast(`${av(o.name)}<span><b>${esc(o.name)}</b> added you as a friend</span>`); }
       N.emit('friends');
     }
     if (m.t === 'where') { o.page = m.page; N.emit('friends'); }
     if (m.t === 'invite' && GAMES[m.game] && fresh(c + m.game)) {
       toast(`${av(o.name)}<span><b>${esc(o.name || 'A friend')}</b> invites you to <b>${GAMES[m.game]}</b></span>`, [
-        { label: 'JOIN', main: true, fn: () => { location.href = base + 'play/' + m.game + '.html?join=' + c; } },
+        { label: 'JOIN', main: true, fn: () => go(m.game, c) },
         { label: 'NO THANKS', fn: () => send(o.conn, { t: 'declined' }) },
       ], 25000);
     }
@@ -138,19 +156,20 @@
   N.invite = (c, game) => {
     const o = N.online.get(c);
     if (o) send(o.conn, { t: 'invite', game });
-    post('send', { to: c, from: code, kind: 'invite', name: myName(), game });
+    post('send', auth({ to: c, kind: 'invite', name: myName(), game }));
     return !!(o || N.remote[c]);
   };
   N.friendInfo = (c) => {
     const o = N.online.get(c), r = N.remote[c], f = N.friends.find((x) => x.code === c) || {};
-    return { code: c, name: (o && o.name) || (r && r.name) || f.name || pretty(c), online: !!(o || r), page: (o && o.page) || (r && r.page) || null, lvl: r ? r.lvl : 0 };
+    return { code: c, name: (o && o.name) || (r && r.name) || f.name || c, online: !!(o || r), page: (o && o.page) || (r && r.page) || null, lvl: r ? r.lvl : 0 };
   };
 
   // ---------- parties ----------
   // incoming connections: friend links, or someone joining our party
   function accept(conn) {
-    const meta = conn.metadata || {}, c = String(meta.code || codeOf(conn.peer));
-    if (meta.kind === 'friend') { friendLink(conn, c); return; }
+    // the broker's peer id says who it is (a player with two tabs open falls back to a temporary id)
+    const meta = conn.metadata || {}, c = conn.peer.startsWith(PREFIX + 'tmp-') ? String(meta.code || '') : codeOf(conn.peer);
+    if (meta.kind === 'friend') { if (N.isFriend(c)) friendLink(conn, c); else conn.close(); return; }
     if (meta.kind !== 'party') { conn.close(); return; }
     const reject = (msg) => { send(conn, msg); setTimeout(() => conn.close(), 400); };
     if (page === 'hub') return reject({ t: 'nogame' });
@@ -213,7 +232,7 @@
         newParty(false, hostCode);
         N.party.conn = conn;
         conn.on('data', (m) => {
-          if (m && m.t === 'wronggame' && GAMES[m.game]) { location.href = base + 'play/' + m.game + '.html?join=' + hostCode; return; }
+          if (m && m.t === 'wronggame' && GAMES[m.game]) { go(m.game, hostCode); return; }
           if (m && (m.t === 'busy' || m.t === 'full' || m.t === 'nogame')) { N.party = null; N.emit('party'); toast(m.t === 'full' ? '<span>That party is full.</span>' : m.t === 'nogame' ? '<span>Your friend isn\'t in a game yet. Ask them to open one.</span>' : '<span>Your friend is in someone else\'s party.</span>'); return; }
           onPartyMsg(hostCode, m);
         });
@@ -246,6 +265,8 @@
   const seen = new Map();
   function fresh(k) { const now = Date.now(), t = seen.get(k); seen.set(k, now); return !t || now - t > 20000; }
   function post(route, body) { if (window.Api) Api.post(route, body).catch(() => {}); }
+  // every presence call says who we are; a username needs the login token with it
+  const auth = (b) => Object.assign({ id: code, token: (window.Player && Player.token) || '' }, b);
   let hbT = 0, hbBusy = false, lastOpen = false;
   function hbSoon() { clearTimeout(hbT); hbT = setTimeout(hb, 300); }
   async function hb() {
@@ -254,7 +275,7 @@
     hbBusy = true;
     try {
       const P = N.party, open = !!(N.openParty && P && P.host && page !== 'hub');
-      const body = { code, name: myName(), page, lvl: window.Player ? Player.level : 0, badge: window.Player ? Player.badge : '', friends: N.friends.map((f) => f.code) };
+      const body = auth({ name: myName(), page, lvl: window.Player ? Player.level : 0, badge: window.Player ? Player.badge : '', friends: N.friends.map((f) => f.code) });
       if (open) body.party = { game: page, open: true, size: P.players.size, max: MAX_PARTY };
       else if (lastOpen) body.closed = page;
       lastOpen = open;
@@ -268,11 +289,11 @@
   }
   function onInbox(m) {
     const c = m.from, name = m.name || pretty(c);
-    if (m.kind === 'friend' && !N.isFriend(c) && c !== code) { N.friends.push({ code: c, name }); saveFriends(); toast(`${av(name)}<span><b>${esc(name)}</b> added you as a friend</span>`); link(c); }
+    if (m.kind === 'friend' && user && !N.isFriend(c) && c !== code) { N.friends.push({ code: c, name }); saveFriends(); toast(`${av(name)}<span><b>${esc(name)}</b> added you as a friend</span>`); link(c); }
     if (m.kind === 'invite' && GAMES[m.game] && fresh(c + m.game)) {
       toast(`${av(name)}<span><b>${esc(name)}</b> invites you to <b>${GAMES[m.game]}</b></span>`, [
-        { label: 'JOIN', main: true, fn: () => { location.href = base + 'play/' + m.game + '.html?join=' + c; } },
-        { label: 'NO THANKS', fn: () => post('send', { to: c, from: code, kind: 'declined', name: myName() }) },
+        { label: 'JOIN', main: true, fn: () => go(m.game, c) },
+        { label: 'NO THANKS', fn: () => post('send', auth({ to: c, kind: 'declined', name: myName() })) },
       ], 25000);
     }
     if (m.kind === 'declined' && fresh('d' + c)) toast(`${av(name)}<span><b>${esc(name)}</b> can't play right now</span>`);
@@ -281,7 +302,7 @@
   N.quickPlay = async (game) => {
     game = game || page;
     if (N.inParty()) { toast('<span>You\'re already in a party.</span>'); return; }
-    if (!window.Api || !(await Api.ready)) { toast('<span>Quick Play needs the online server. Invite friends with your friend code instead.</span>'); return; }
+    if (!window.Api || !(await Api.ready)) { toast('<span>Quick Play needs the online server. Try again in a moment.</span>'); return; }
     let lobbies = [];
     try { lobbies = ((await Api.get('lobbies', { game })).lobbies || []).filter((l) => l.code !== code); } catch (e) { /* none */ }
     if (lobbies.length) {
@@ -322,8 +343,9 @@
     m.id = 'frModal'; m.className = 'pf-modal';
     m.innerHTML = `<div class="lb-card fr-card" role="dialog" aria-label="Friends">
       <div class="lb-top"><h2>${inviteGame ? 'PLAY WITH FRIENDS' : 'FRIENDS'}</h2><button class="lb-x" title="Close">✕</button></div>
-      <div class="fr-code"><div><div class="k-label">YOUR FRIEND CODE</div><b id="frMine">${pretty(code)}</b></div><button class="ghost-btn" id="frCopy">COPY</button></div>
-      <div class="fr-add"><input id="frIn" maxlength="9" placeholder="Friend's code, like K7QX-2PMF" autocomplete="off" spellcheck="false" data-nopanic><button class="btn-play small" id="frAddBtn">ADD</button></div>
+      ${user ? `<div class="fr-code"><div><div class="k-label">YOUR USERNAME</div><b id="frMine">@${esc(user)}</b></div><button class="ghost-btn" id="frCopy">COPY</button></div>
+      <div class="fr-add"><span class="fr-at">@</span><input id="frIn" maxlength="17" placeholder="Friend's username" autocomplete="off" autocapitalize="off" spellcheck="false" data-nopanic><button class="btn-play small" id="frAddBtn">ADD</button></div>
+      <div class="fr-msg" id="frMsg" role="alert"></div>` : `<div class="fr-guest"><b>Log in to add friends</b><span>Friends add each other by username. Make a free account, or log in, to get yours.</span><div><button class="btn-play small" id="frSignup">SIGN UP</button><button class="ghost-btn" id="frLogin">LOG IN</button></div></div>`}
       ${inviteGame ? '<div class="fr-party" id="frParty"></div>' : ''}
       <div class="k-label fr-h">FRIENDS</div><div class="fr-list" id="frList"></div>
       <div class="lb-foot" id="frFoot"></div></div>`;
@@ -331,7 +353,7 @@
     const list = m.querySelector('#frList'), foot = m.querySelector('#frFoot'), inp = m.querySelector('#frIn');
     const draw = () => {
       if (!document.body.contains(m)) return;
-      foot.innerHTML = (window.Api && Api.on ? `<i class="live-dot"></i> ${N.onlineCount} online now. ` : '') + (N.failed ? 'Direct play could not load. Check your internet connection.' : !N.ready ? 'Connecting…' : N.tempId ? 'You have Friminutt open in another tab, so friends can\'t reach this one.' : 'Share your code with friends. When you add each other you can see who\'s online and invite them to games.');
+      foot.innerHTML = (window.Api && Api.on ? `<i class="live-dot"></i> ${N.onlineCount} online now. ` : '') + (N.failed ? 'Direct play could not load. Check your internet connection.' : !N.ready ? 'Connecting…' : N.tempId ? 'You have Tax Games open in another tab, so friends can\'t reach this one.' : user ? 'Add friends by username to see who\'s online and invite them to games.' : '');
       const fs = N.friends.map((f) => N.friendInfo(f.code)).sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
       list.innerHTML = fs.length ? fs.map((f) => {
         const where = f.online ? (f.page && GAMES[f.page] ? 'Playing ' + GAMES[f.page] : 'Online') + (f.lvl ? ' · Lv ' + f.lvl : '') : 'Offline';
@@ -339,24 +361,40 @@
         if (f.online && inviteGame) act = N.party && N.party.players.has(f.code) ? '<em class="fr-in">IN PARTY</em>' : `<button class="fr-btn main" data-inv="${f.code}">INVITE</button>`;
         else if (f.online && !inviteGame) act = `<select class="fr-sel" data-to="${f.code}"><option value="">INVITE TO…</option>${Object.entries(GAMES).map(([g, n]) => `<option value="${g}">${n}</option>`).join('')}</select>`;
         if (f.online && f.page && GAMES[f.page]) act += `<button class="fr-btn" data-join="${f.code}" data-g="${f.page}">JOIN</button>`;
-        return `<div class="fr-row${f.online ? ' on' : ''}">${av(f.name)}<span class="fr-name"><b>${esc(f.name)}</b><small><i class="fr-dot"></i>${where}</small></span>${act}<button class="fr-rm" data-rm="${f.code}" title="Remove friend">✕</button></div>`;
-      }).join('') : '<div class="lb-empty">No friends yet. Add someone with their code, or send them yours.</div>';
+        return `<div class="fr-row${f.online ? ' on' : ''}">${av(f.name)}<span class="fr-name"><b>${esc(f.name)}</b><small><i class="fr-dot"></i>@${esc(f.code)} · ${where}</small></span>${act}<button class="fr-rm" data-rm="${f.code}" title="Remove friend">✕</button></div>`;
+      }).join('') : `<div class="lb-empty">${user ? 'No friends yet. Add someone by their username, or send them yours.' : 'Your friends will show up here.'}</div>`;
       const pe = m.querySelector('#frParty');
       if (pe) {
         const ps = N.players();
         pe.innerHTML = `<div class="k-label fr-h">YOUR PARTY · ${ps.length}/${MAX_PARTY}</div><div class="fr-pp">${ps.map((p) => `<span class="fr-pl">${av(p.name)}${esc(p.name)}${p.host ? ' <i class="fr-crown">★</i>' : ''}</span>`).join('')}</div>${N.inParty() ? '<button class="fr-btn" id="frLeave">LEAVE PARTY</button>' : ''}`;
       }
     };
-    const addFriend = () => { if (N.addFriend(inp.value)) { inp.value = ''; toast('<span>Friend added. They\'ll show as online when they\'re on Friminutt.</span>'); } else { inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 400); } draw(); };
-    m.querySelector('#frAddBtn').addEventListener('click', addFriend);
-    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') addFriend(); if (e.key === 'Escape') close(); });
-    inp.addEventListener('keyup', (e) => e.stopPropagation());
-    m.querySelector('#frCopy').addEventListener('click', () => { const t = pretty(code); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('<span>Code copied</span>'), () => { const r = document.createRange(); r.selectNodeContents(m.querySelector('#frMine')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }); });
+    const msg = m.querySelector('#frMsg');
+    const addFriend = async () => {
+      const btn = m.querySelector('#frAddBtn'), who = clean(inp.value);
+      if (!who) return;
+      btn.disabled = true; msg.className = 'fr-msg'; msg.textContent = 'Looking for @' + who + '…';
+      const e = await N.addFriend(inp.value);
+      btn.disabled = false;
+      if (e) { msg.className = 'fr-msg bad'; msg.textContent = e; inp.classList.add('shake'); setTimeout(() => inp.classList.remove('shake'), 400); }
+      else { inp.value = ''; msg.className = 'fr-msg good'; msg.textContent = '@' + who + ' added! They\'ll show as online when they\'re on Tax Games.'; }
+      draw();
+    };
+    if (user) {
+      m.querySelector('#frAddBtn').addEventListener('click', addFriend);
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') addFriend(); if (e.key === 'Escape') close(); });
+      inp.addEventListener('keyup', (e) => e.stopPropagation());
+      m.querySelector('#frCopy').addEventListener('click', () => { const t = '@' + user; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('<span>Username copied</span>'), () => { const r = document.createRange(); r.selectNodeContents(m.querySelector('#frMine')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }); });
+    } else {
+      const to = (mode) => { close(); if (window.Player) setTimeout(() => Player.auth(mode), 210); };
+      m.querySelector('#frSignup').addEventListener('click', () => to('signup'));
+      m.querySelector('#frLogin').addEventListener('click', () => to('login'));
+    }
     const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 200); clearInterval(iv); };
     m.addEventListener('click', (e) => {
       if (e.target === m || e.target.closest('.lb-x')) { close(); return; }
       const inv = e.target.closest('[data-inv]'); if (inv) { N.invite(inv.dataset.inv, inviteGame); inv.textContent = 'INVITED'; inv.disabled = true; return; }
-      const j = e.target.closest('[data-join]'); if (j) { location.href = base + 'play/' + j.dataset.g + '.html?join=' + j.dataset.join; return; }
+      const j = e.target.closest('[data-join]'); if (j) { go(j.dataset.g, j.dataset.join); return; }
       const rm = e.target.closest('[data-rm]'); if (rm) { N.removeFriend(rm.dataset.rm); draw(); return; }
       if (e.target.closest('#frLeave')) { N.leaveParty(); draw(); }
     });
@@ -364,7 +402,7 @@
       const s = e.target.closest('[data-to]'); if (!s || !s.value) return;
       // inviting from the hub: tell the friend, then open the game and wait for them there
       N.invite(s.dataset.to, s.value);
-      location.href = base + 'play/' + s.value + '.html';
+      go(s.value);
     });
     const iv = setInterval(draw, 2000);
     N.on('friends', draw); N.on('party', draw); N.on('status', draw);

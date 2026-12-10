@@ -1,8 +1,10 @@
 // Friminutt player progress: XP and levels, coins, a daily bonus, avatar frames from the shop,
-// game saves for the grind games, and an account in Redis so all of it follows you to another computer.
+// game saves for the grind games, and accounts (username + name + password, kept in Redis) so all of it follows you anywhere.
 (function () {
   'use strict';
-  const KEY = 'friminutt.player', AKEY = 'friminutt.account';
+  const KEY = 'friminutt.player', SKEY = 'friminutt.session';
+  // the Tax Games game page only shows your level; the game in its frame does the account syncing
+  const PASSIVE = !!window.TAX_PASSIVE;
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,7 +25,9 @@
   const BLANK = () => ({ xp: 0, coins: 0, badge: '', owned: [], daily: { last: '', streak: 0 }, saves: {}, plays: {}, t: 0 });
 
   let d = Object.assign(BLANK(), load(KEY, {}));
-  let acct = load(AKEY, null);
+  // logged in: { token, username }
+  let sess = load(SKEY, null);
+  if (sess && !(sess.token && sess.username)) sess = null;
   const listeners = [];
   // XP needed to go from level L to L+1
   const need = (L) => 60 + 35 * L + 4 * L * L;
@@ -57,7 +61,8 @@
     get xp() { return d.xp; }, get coins() { return d.coins; }, get badge() { return d.badge; },
     get level() { return prog().lvl; },
     progress: prog,
-    get account() { return acct ? { id: acct.id, code: acct.id + '-' + acct.secret } : null; },
+    get user() { return sess ? sess.username : null; },
+    get token() { return sess ? sess.token : null; },
     onChange(f) { listeners.push(f); },
     toast,
     // give XP / coins. Returns { xp, coins, lvl, ups }
@@ -101,17 +106,18 @@
     },
   };
 
-  // ---------- account sync ----------
+  // ---------- account ----------
   let saveT = 0, saving = false;
-  function queueSave() { if (!acct) return; clearTimeout(saveT); saveT = setTimeout(save, 2500); }
+  function queueSave() { if (!sess || PASSIVE) return; clearTimeout(saveT); saveT = setTimeout(save, 2500); }
+  const dropSession = () => { sess = null; put(SKEY, null); emit(); };
   async function save() {
-    if (!acct || !window.Api || saving) return;
+    if (!sess || !window.Api || saving) return;
     saving = true;
-    try { await Api.post('account/save', { id: acct.id, secret: acct.secret, data: snapshot() }); P.synced = Date.now(); } catch (e) { if (e.status === 401) { acct = null; put(AKEY, null); } }
+    try { await Api.post('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '' }); P.synced = Date.now(); } catch (e) { if (e.status === 401) dropSession(); }
     saving = false;
   }
-  const snapshot = () => Object.assign({}, d, { name: (window.Profile && Profile.name) || d.name || '', code: load('friminutt.code', null), friends: load('friminutt.friends', []) });
-  // full = logging in with a sync code: keep the best of both
+  const snapshot = () => Object.assign({}, d, { name: (window.Profile && Profile.name) || d.name || '', friends: load('friminutt.friends', []) });
+  // full = just logged in on this computer: keep the best of both
   function mergeIn(r, full) {
     if (!r || typeof r !== 'object') return;
     if (!full && (r.t || 0) <= (d.t || 0)) return;
@@ -123,40 +129,141 @@
       d.owned = Array.from(new Set([].concat(d.owned || [], keep.owned || [])));
       for (const k in keep.saves) if (!d.saves[k] || (keep.saves[k].t || 0) > (d.saves[k].t || 0)) d.saves[k] = keep.saves[k];
     }
-    if (r.name && window.Profile && r.name !== Profile.name) Profile.set(r.name);
     lvlNow = prog().lvl;
     put(KEY, d);
     emit();
   }
+  // a fresh login or signup: remember it, take the account's name and friends
+  function begin(r, full) {
+    sess = { token: r.token, username: r.username }; put(SKEY, sess);
+    mergeIn(r.data, full);
+    put('friminutt.friends', r.data && Array.isArray(r.data.friends) ? r.data.friends : []);
+    if (window.Profile && r.name) Profile.set(r.name);
+    d.t = Date.now(); put(KEY, d);
+  }
   P.ready = (async () => {
-    if (!window.Api || !(await Api.ready)) return false;
+    if (PASSIVE || !sess || !window.Api || !(await Api.ready)) return false;
     try {
-      if (!acct) { const r = await Api.post('account/create', { data: snapshot() }); acct = { id: r.id, secret: r.secret }; put(AKEY, acct); }
-      else { const r = await Api.post('account/load', { id: acct.id, secret: acct.secret }); mergeIn(r.data, false); }
+      const r = await Api.post('auth/me', { token: sess.token });
+      mergeIn(r.data, false);
+      if (window.Profile && r.name && r.name !== Profile.name) Profile.set(r.name);
       P.synced = Date.now();
       emit();
       return true;
-    } catch (e) { if (e.status === 401) { acct = null; put(AKEY, null); } return false; }
+    } catch (e) { if (e.status === 401) dropSession(); return false; }
   })();
-  // log in with a sync code from another computer: brings its name, friend code, friends, XP, coins and saves here
-  P.login = async (code) => {
-    const m = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (m.length !== 20) throw new Error('A sync code looks like ABCD2345-EFGH6789JKLM');
-    const id = m.slice(0, 8), secret = m.slice(8);
-    const r = await Api.post('account/load', { id, secret });
-    acct = { id, secret }; put(AKEY, acct);
-    mergeIn(r.data, true);
-    if (r.data && r.data.code) put('friminutt.code', r.data.code);
-    if (r.data && Array.isArray(r.data.friends)) {
-      const mine = load('friminutt.friends', []), seen = new Set(mine.map((f) => f.code));
-      put('friminutt.friends', mine.concat(r.data.friends.filter((f) => f && f.code && !seen.has(f.code))));
-    }
-    d.t = Date.now(); put(KEY, d);
-    await save();
-    return true;
+  const needApi = async () => { if (!window.Api || !(await Api.ready)) throw new Error('Can\'t reach Tax Games right now. Check your internet and try again.'); };
+  P.signup = async (username, name, password) => {
+    await needApi();
+    const r = await Api.post('auth/signup', { username, name, password, data: Object.assign(snapshot(), { name, friends: [] }) });
+    begin(r, false);
+    return r;
   };
-  addEventListener('pagehide', () => { if (acct && window.Api && Api.on) Api.beacon('account/save', { id: acct.id, secret: acct.secret, data: snapshot() }); });
+  P.login = async (username, password) => {
+    await needApi();
+    const r = await Api.post('auth/login', { username, password });
+    begin(r, true);
+    await save();
+    return r;
+  };
+  // log out: this computer goes back to a blank guest, so the next person doesn't get your progress
+  P.logout = async () => {
+    if (sess && window.Api) { await save(); Api.post('auth/logout', { token: sess.token }).catch(() => {}); }
+    sess = null;
+    ['friminutt.session', 'friminutt.player', 'friminutt.name', 'friminutt.friends', 'friminutt.boards'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+  };
+  // another tab, or the game frame on the game page, changed progress: pick it up so nobody saves an old copy
+  addEventListener('storage', (e) => {
+    if (e.key === KEY) { const v = load(KEY, null); if (v && (v.t || 0) >= (d.t || 0)) { d = Object.assign(BLANK(), v); lvlNow = prog().lvl; emit(); } }
+    else if (e.key === SKEY) { sess = load(SKEY, null); emit(); }
+  });
+  addEventListener('pagehide', () => { if (!PASSIVE && sess && window.Api && Api.on) Api.beacon('account/save', { token: sess.token, data: snapshot(), name: (window.Profile && Profile.name) || '' }); });
   if (window.Profile) Profile.onChange(() => changed());
+
+  // ---------- log in / sign up window ----------
+  // first = the welcome on a first visit (has "play as a guest" instead of a close button)
+  P.auth = (mode, first) => {
+    if (document.getElementById('auModal')) return;
+    mode = mode || 'signup';
+    const m = document.createElement('div');
+    m.id = 'auModal'; m.className = 'pf-modal';
+    m.innerHTML = `<div class="au-card" role="dialog" aria-label="Log in">
+      ${first ? '' : '<button class="lb-x au-x" title="Close">✕</button>'}
+      <div class="au-logo"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="aug" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#43f5a0"/><stop offset="1" stop-color="#0ea85b"/></linearGradient></defs><path d="M7 3h18a2 2 0 0 1 2 2v24l-3.67-2.2L19.67 29 16 26.8 12.33 29 8.67 26.8 5 29V5a2 2 0 0 1 2-2z" fill="url(#aug)"/><path d="M5 5a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2v3H5z" fill="#fff" opacity=".18"/><path d="M10 9h12v3.5h-4.1V22h-3.8v-9.5H10z" fill="#06210f"/></svg></div>
+      <h2 id="auH"></h2><p class="au-sub" id="auSub"></p>
+      <div class="au-tabs"><button data-mode="signup">Sign up</button><button data-mode="login">Log in</button></div>
+      <form class="au-form" autocomplete="on" novalidate>
+        <label class="au-field" data-for="signup"><span>Name</span><input name="name" maxlength="16" placeholder="Jonathan" autocomplete="nickname" spellcheck="false" data-nopanic><small>Shows on your profile picture, the leaderboards and the panic doc.</small></label>
+        <label class="au-field"><span>Username</span><div class="au-at"><i>@</i><input name="username" maxlength="16" placeholder="jonathan" autocomplete="username" autocapitalize="off" spellcheck="false" data-nopanic></div><small id="auUser">Friends add you with this. Letters, numbers and _.</small></label>
+        <label class="au-field"><span>Password</span><div class="au-pw"><input name="password" type="password" maxlength="200" placeholder="At least 6 characters" data-nopanic><button type="button" class="au-eye" title="Show password">Show</button></div></label>
+        <div class="au-err" id="auErr" role="alert"></div>
+        <button class="btn-play au-go" id="auGo" type="submit"></button>
+      </form>
+      ${first ? '<button class="au-guest" id="auGuest">Just play as a guest</button>' : ''}
+    </div>`;
+    document.body.appendChild(m);
+    const f = m.querySelector('form'), err = m.querySelector('#auErr'), go = m.querySelector('#auGo'), hint = m.querySelector('#auUser');
+    const uIn = f.elements.username, nIn = f.elements.name, pIn = f.elements.password;
+    const draw = () => {
+      m.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+      m.querySelectorAll('[data-for]').forEach((x) => { x.hidden = x.dataset.for !== mode; });
+      m.querySelector('#auH').textContent = mode === 'signup' ? (first ? 'Welcome to Tax Games!' : 'Make your account') : 'Welcome back!';
+      m.querySelector('#auSub').textContent = mode === 'signup' ? 'Save your levels, coins and frames, and add friends by username.' : 'Log in to get your progress and friends on this computer.';
+      go.textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'LOG IN';
+      pIn.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+      hint.textContent = mode === 'signup' ? 'Friends add you with this. Letters, numbers and _.' : '';
+      hint.className = '';
+      err.textContent = '';
+      pIn.placeholder = mode === 'signup' ? 'At least 6 characters' : 'Your password';
+      const field = mode === 'signup' && !nIn.value ? nIn : uIn;
+      field.focus(); setTimeout(() => { if (!m.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') field.focus(); }, 60);
+    };
+    // fill the username from the name, and check it's free while typing
+    let userTouched = false, checkT = 0;
+    const tidy = (v) => v.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '').slice(0, 16);
+    const check = () => {
+      clearTimeout(checkT);
+      if (mode !== 'signup') return;
+      const u = uIn.value;
+      if (!u) { hint.textContent = 'Friends add you with this. Letters, numbers and _.'; hint.className = ''; return; }
+      if (u.length < 3 || !/^[a-z0-9]+(_[a-z0-9]+)*$/.test(u) || u.startsWith('g_')) { hint.textContent = u.length < 3 ? 'At least 3 characters' : 'Letters and numbers, with _ only between them'; hint.className = 'bad'; return; }
+      checkT = setTimeout(async () => {
+        try { const r = await Api.get('auth/check', { u }); if (uIn.value !== u) return; hint.textContent = r.free ? '@' + u + ' is free ✓' : '@' + u + ' is taken'; hint.className = r.free ? 'good' : 'bad'; } catch (e) { /* offline: the signup will say */ }
+      }, 350);
+    };
+    nIn.addEventListener('input', () => { if (!userTouched) { uIn.value = tidy(nIn.value.replace(/\s+/g, '_')).replace(/_+/g, '_').replace(/^_|_$/g, ''); check(); } });
+    uIn.addEventListener('input', () => { userTouched = true; const t = tidy(uIn.value); if (t !== uIn.value) uIn.value = t; check(); });
+    m.querySelector('.au-eye').addEventListener('click', (e) => { const show = pIn.type === 'password'; pIn.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; });
+    m.querySelectorAll('input').forEach((i) => { i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' && !first) close(); }); i.addEventListener('keyup', (e) => e.stopPropagation()); });
+    const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 220); document.removeEventListener('keydown', onKey, true); };
+    const onKey = (e) => { if (e.key === 'Escape' && !first) { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      const shake = (el, msg) => { err.textContent = msg; el.classList.add('shake'); el.focus(); setTimeout(() => el.classList.remove('shake'), 400); };
+      if (mode === 'signup' && !(window.Profile ? Profile.clean(nIn.value) : nIn.value.trim())) return shake(nIn, 'Type the name you want people to see.');
+      if (uIn.value.length < 3) return shake(uIn, 'Type a username (at least 3 characters).');
+      if (pIn.value.length < (mode === 'signup' ? 6 : 1)) return shake(pIn, mode === 'signup' ? 'Your password needs at least 6 characters.' : 'Type your password.');
+      go.disabled = true; go.textContent = mode === 'signup' ? 'CREATING…' : 'LOGGING IN…';
+      try {
+        if (mode === 'signup') await P.signup(uIn.value, nIn.value, pIn.value);
+        else await P.login(uIn.value, pIn.value);
+        go.textContent = 'DONE ✓';
+        // reload so friends and multiplayer start as the new account
+        setTimeout(() => location.reload(), 450);
+      } catch (x) {
+        go.disabled = false; draw();
+        err.textContent = x.message || 'Something went wrong. Try again.';
+      }
+    });
+    m.addEventListener('click', (e) => {
+      if (!first && (e.target === m || e.target.closest('.au-x'))) { close(); return; }
+      const t = e.target.closest('[data-mode]'); if (t) { mode = t.dataset.mode; draw(); return; }
+      if (e.target.closest('#auGuest')) { close(); if (window.Profile) setTimeout(() => Profile.ask(true), 230); }
+    });
+    draw();
+  };
 
   // XP + coins for a finished game, drawn into el (an animated level bar). About 1 XP a second, bonuses for a new best and for parties
   P.reward = (el, game, secs, newBest, party) => {
@@ -172,7 +279,7 @@
   };
 
 
-  // ---------- profile window: level, shop, sync ----------
+  // ---------- profile window: level, shop, account ----------
   P.open = (tab) => {
     if (document.getElementById('plModal')) return;
     tab = tab || 'me';
@@ -180,7 +287,7 @@
     m.id = 'plModal'; m.className = 'pf-modal';
     m.innerHTML = `<div class="lb-card pl-card" role="dialog" aria-label="Profile">
       <div class="lb-top"><h2>PROFILE</h2><button class="lb-x" title="Close">✕</button></div>
-      <div class="lb-modes pl-tabs"><button data-tab="me">YOU</button><button data-tab="shop">FRAME SHOP</button><button data-tab="sync">SYNC</button></div>
+      <div class="lb-modes pl-tabs"><button data-tab="me">YOU</button><button data-tab="shop">FRAME SHOP</button><button data-tab="acct">ACCOUNT</button></div>
       <div class="pl-body"></div></div>`;
     document.body.appendChild(m);
     const body = m.querySelector('.pl-body');
@@ -189,7 +296,7 @@
       const p = prog(), name = (window.Profile && Profile.name) || 'Player';
       if (tab === 'me') {
         const plays = Object.values(d.plays).reduce((a, b) => a + b, 0);
-        body.innerHTML = `<div class="pl-me">${window.Profile ? Profile.avatar(null, 'xl') : ''}<div><h3>${esc(name)}</h3><button class="ghost-btn small" data-act="rename">CHANGE NAME</button></div></div>
+        body.innerHTML = `<div class="pl-me">${window.Profile ? Profile.avatar(null, 'xl') : ''}<div><h3>${esc(name)}</h3>${sess ? `<div class="pl-user">@${esc(sess.username)}</div>` : '<div class="pl-user">Guest</div>'}<button class="ghost-btn small" data-act="rename">CHANGE NAME</button></div></div>
           <div class="pl-bar"><div class="pl-bar-top"><b>LEVEL ${p.lvl}</b><span>${fmt(p.into)} / ${fmt(p.need)} XP</span></div><div class="pl-track"><i style="width:${(p.pct * 100).toFixed(1)}%"></i></div></div>
           <div class="pl-stats"><div><b>${fmt(d.coins)}</b>coins</div><div><b>${fmt(d.xp)}</b>total XP</div><div><b>${fmt(plays)}</b>games played</div><div><b>${d.daily.streak || 0}</b>day streak</div></div>
           <p class="pl-note">Every finished game gives XP and coins. Level up for bonus coins, then spend them on frames in the shop.</p>`;
@@ -199,16 +306,14 @@
           const btn = on ? '<em>WEARING</em>' : own ? `<button class="fr-btn" data-wear="${f.id}">WEAR</button>` : locked ? `<em class="lock">LEVEL ${f.lvl}</em>` : `<button class="fr-btn main" data-buy="${f.id}" ${d.coins < f.price ? 'disabled' : ''}><i class="coin"></i>${fmt(f.price)}</button>`;
           return `<div class="pl-item${on ? ' on' : ''}">${window.Profile ? Profile.avatar(name, 'lg', f.id) : ''}<b>${f.name}</b>${btn}</div>`;
         }).join('')}</div>`;
+      } else if (sess) {
+        body.innerHTML = `<div class="pl-acct"><div class="k-label">LOGGED IN AS</div><div class="pl-acct-row">${window.Profile ? Profile.avatar(null, 'lg') : ''}<div><b>${esc(name)}</b><span>@${esc(sess.username)}</span></div><button class="ghost-btn small" data-act="copy">COPY USERNAME</button></div></div>
+          <p class="pl-note">Your levels, coins, frames and friends are saved to your account. Log in on any computer to get them back.</p>
+          <p class="pl-note">Friends add you with <b>@${esc(sess.username)}</b>. Your name (<b>${esc(name)}</b>) is what people see.</p>
+          <div class="lb-foot pl-acct-foot"><span>${P.synced ? 'Saved online ✓' : ''}</span><button class="ghost-btn small danger" data-act="logout">LOG OUT</button></div>`;
       } else {
-        const a = P.account;
-        body.innerHTML = !window.Api || !Api.on ? '<div class="lb-empty">Sync needs the online server. Your progress is saved in this browser.</div>' :
-          `<p class="pl-note">Your progress is saved online. To play on another computer, open Friminutt there, go to <b>Profile → Sync</b> and type this code. Keep it secret: anyone with it can use your progress.</p>
-          <div class="fr-code"><div><div class="k-label">YOUR SYNC CODE</div><b class="pl-code">${a ? a.code : 'creating…'}</b></div><button class="ghost-btn" data-act="copy">COPY</button></div>
-          <div class="k-label fr-h">GOT A CODE FROM ANOTHER COMPUTER?</div>
-          <div class="fr-add"><input id="plIn" maxlength="24" placeholder="ABCD2345-EFGH6789JKLM" autocomplete="off" spellcheck="false" data-nopanic><button class="btn-play small" data-act="login">LOAD</button></div>
-          <div class="lb-foot" id="plMsg">${P.synced ? 'Saved online ✓' : ''}</div>`;
-        const inp = body.querySelector('#plIn');
-        if (inp) { inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') body.querySelector('[data-act="login"]').click(); }); inp.addEventListener('keyup', (e) => e.stopPropagation()); }
+        body.innerHTML = `<div class="pl-guest"><b>You're playing as a guest</b><p>Your progress is only on this computer. Make an account to keep it everywhere and add friends by username.</p>
+          <div class="pl-guest-btns"><button class="btn-play small" data-act="signup">SIGN UP</button><button class="ghost-btn" data-act="login">LOG IN</button></div></div>`;
       }
     };
     const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 200); document.removeEventListener('keydown', onKey, true); };
@@ -221,14 +326,11 @@
       const w = e.target.closest('[data-wear]'); if (w) { P.setBadge(w.dataset.wear); draw(); return; }
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'rename') { close(); if (window.Profile) Profile.ask(); }
-      if (a.dataset.act === 'copy' && P.account && navigator.clipboard) navigator.clipboard.writeText(P.account.code).then(() => toast('<span>Sync code copied</span>'));
-      if (a.dataset.act === 'login') {
-        const msg = body.querySelector('#plMsg'); msg.textContent = 'Loading…';
-        try { await P.login(body.querySelector('#plIn').value); msg.textContent = 'Loaded! Reloading…'; setTimeout(() => location.reload(), 700); }
-        catch (err) { msg.textContent = err.status === 401 ? 'That code didn\'t work. Check it and try again.' : err.message; }
-      }
+      if (a.dataset.act === 'copy' && sess && navigator.clipboard) navigator.clipboard.writeText('@' + sess.username).then(() => toast('<span>Username copied</span>'));
+      if (a.dataset.act === 'signup' || a.dataset.act === 'login') { close(); setTimeout(() => P.auth(a.dataset.act), 210); }
+      if (a.dataset.act === 'logout') { a.disabled = true; a.textContent = 'LOGGING OUT…'; await P.logout(); location.reload(); }
     });
-    P.onChange(() => { if (document.body.contains(m) && !m.querySelector('#plIn:focus')) draw(); });
+    P.onChange(() => { if (document.body.contains(m)) draw(); });
     draw();
   };
 
