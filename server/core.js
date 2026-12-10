@@ -151,7 +151,7 @@ const routes = {
       now: { count: players.length, players: players.slice(0, 100) },
       days,
       games: await top('g', 12), refs: await top('r', 10), devices: await top('d', 3),
-      totals: { accounts: Number(await db.get('st:accounts')) || 0, onBoard: await db.zcard('lb:coins:all') },
+      totals: await (async () => { const onBoard = await db.zcard('lb:coins:all'); return { accounts: Math.max(Number(await db.get('st:accounts')) || 0, onBoard), onBoard }; })(),
       store: db.kind, time: now,
     };
   },

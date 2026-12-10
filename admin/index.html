@@ -205,7 +205,7 @@
         <div class="tile"><span>Visitors today</span><b>${fmt(t.visitors)}</b><small>${diff(t.visitors, y.visitors)}</small></div>
         <div class="tile"><span>New visitors today</span><b>${fmt(t.fresh)}</b><small>First time on the site</small></div>
         <div class="tile"><span>Page views today</span><b>${fmt(t.views)}</b><small>${diff(t.views, y.views)}</small></div>
-        <div class="tile"><span>Sign ups today</span><b>${fmt(t.signups)}</b><small>${fmt(data.totals.onBoard)} accounts on the board</small></div>
+        <div class="tile"><span>Accounts</span><b>${fmt(data.totals.accounts)}</b><small>${fmt(t.signups)} new today</small></div>
         <div class="tile"><span>Visitors, last 7 days</span><b>${fmt(data.days.slice(0, 7).reduce((s, x) => s + x.visitors, 0))}</b><small>Someone on 2 days counts twice</small></div>
       </div>
       <div class="row2">
